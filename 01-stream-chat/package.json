@@ -1,0 +1,13 @@
+{
+  "name": "stream-chat-day1",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "day1": "node scripts/day1.mjs",
+    "day2": "node scripts/day2-parse.mjs"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  }
+}
