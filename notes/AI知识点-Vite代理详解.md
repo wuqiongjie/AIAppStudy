@@ -1,6 +1,6 @@
 # AI 知识点：Vite 代理详解
 
-> 整理日期：2026-12-18。由 Day 2 实现本地代理时延伸。
+> 整理日期：2026-12-18。由 Day 2 实现本地代理时延伸。  
 > 适用岗位：前端转 AI 应用方向，本地开发联调必备。
 
 ---
@@ -34,10 +34,10 @@ DeepSeek API (api.deepseek.com)
 
 ## 三、两种写法对照
 
-| 写法 | 配置位置 | 能力 | 适用场景 |
-|---|---|---|---|
-| `server.proxy` 声明式 | `vite.config.ts` 的 `server.proxy` | 基于 http-proxy 转发，支持路径重写、changeOrigin、WebSocket | 简单后端 API 转发，无需改写请求/响应内容 |
-| `configureServer` 中间件 | 自定义插件的 `configureServer(server)` 钩子 | 拿原生 `req`/`res`，可读 body、注入 Header、逐块处理响应流 | 需要改写内容：注入密钥、流式透传、自定义鉴权 |
+| 写法                    | 配置位置                                | 能力                                             | 适用场景                    |
+| --------------------- | ----------------------------------- | ---------------------------------------------- | ----------------------- |
+| `server.proxy` 声明式    | `vite.config.ts` 的 `server.proxy`   | 基于 http-proxy 转发，支持路径重写、changeOrigin、WebSocket | 简单后端 API 转发，无需改写请求/响应内容 |
+| `configureServer` 中间件 | 自定义插件的 `configureServer(server)` 钩子 | 拿原生 `req`/`res`，可读 body、注入 Header、逐块处理响应流      | 需要改写内容：注入密钥、流式透传、自定义鉴权  |
 
 **本项目必须用第二种**：`server.proxy` 只能转发，无法在请求中注入 `Authorization`。密钥绝不能出现在浏览器代码里，因此必须在服务端读取 `.env` 并注入——这是 `configureServer` 不可替代的地方。
 
@@ -67,11 +67,11 @@ server: {
 
 ## 五、生产环境三种解法
 
-| 方案 | 做法 | 适合阶段 |
-|---|---|---|
+| 方案            | 做法                                                | 适合阶段           |
+| ------------- | ------------------------------------------------- | -------------- |
 | Serverless 函数 | Vercel/Netlify 的 API Route（W1 Day 4 的 `route.ts`） | 最终方案，与 6 周计划一致 |
-| Node 中间层 | Express/Fastify 单独起服务，Nginx 转发静态资源 + `/api` | 自有服务器 |
-| Nginx 反向代理 | `location /api { proxy_pass ... }` | 仅需转发、无动态逻辑 |
+| Node 中间层      | Express/Fastify 单独起服务，Nginx 转发静态资源 + `/api`       | 自有服务器          |
+| Nginx 反向代理    | `location /api { proxy_pass ... }`                | 仅需转发、无动态逻辑     |
 
 **认知要点**：Day 4 的 `route.ts` 本质是把 `configureServer` 里的代理逻辑换个宿主——协议、密钥边界、流式透传完全一致。开发环境代理是理解生产方案的最佳跳板。
 
