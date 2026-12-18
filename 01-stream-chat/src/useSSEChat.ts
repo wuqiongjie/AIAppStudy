@@ -6,6 +6,12 @@ export interface Message {
   content: string
 }
 
+export interface TokenUsage {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+}
+
 const REVEAL_RATE = 180 // 每秒上屏字符数：把服务端不均匀的块平滑成匀速打字机
 
 const uid = () => crypto.randomUUID()
@@ -30,6 +36,7 @@ export function useSSEChat() {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [usage, setUsage] = useState<TokenUsage | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
   const updateAssistant = useCallback((id: string, content: string) => {
@@ -47,6 +54,7 @@ export function useSSEChat() {
     setMessages((prev) => [...prev, userMsg, { id: assistantId, role: 'assistant', content: '' }])
     setInput('')
     setIsLoading(true)
+    setUsage(null)
 
     const controller = new AbortController()
     abortRef.current = controller
@@ -111,6 +119,15 @@ export function useSSEChat() {
             const json = JSON.parse(payload)
             const delta = json.choices?.[0]?.delta?.content ?? ''
             if (delta) state.text += delta
+
+            // 末帧 content 为空，但 usage 在此帧——单独采集，不要被 content 判断跳过
+            if (json.usage) {
+              setUsage({
+                promptTokens: json.usage.prompt_tokens ?? 0,
+                completionTokens: json.usage.completion_tokens ?? 0,
+                totalTokens: json.usage.total_tokens ?? 0,
+              })
+            }
           } catch {
             // 忽略非法帧（如心跳），不中断整条流
           }
@@ -131,5 +148,5 @@ export function useSSEChat() {
     abortRef.current?.abort()
   }, [])
 
-  return { messages, input, setInput, send, stop, isLoading }
+  return { messages, input, setInput, send, stop, isLoading, usage }
 }

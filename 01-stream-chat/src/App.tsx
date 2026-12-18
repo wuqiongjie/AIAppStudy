@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useSSEChat } from './useSSEChat'
 
 export default function App() {
-  const { messages, input, setInput, send, stop, isLoading } = useSSEChat()
+  const { messages, input, setInput, send, stop, isLoading, usage } = useSSEChat()
   const bottomRef = useRef<HTMLDivElement>(null)
 
   // 新消息或文本增长时自动滚动到底部
@@ -37,6 +37,12 @@ export default function App() {
         )}
         <div ref={bottomRef} />
       </main>
+
+      {usage && (
+        <div className="usage">
+          Tokens：输入 {usage.promptTokens} · 输出 {usage.completionTokens} · 合计 {usage.totalTokens}
+        </div>
+      )}
 
       <form className="composer" onSubmit={handleSubmit}>
         <input

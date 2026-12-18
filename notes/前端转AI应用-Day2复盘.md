@@ -39,6 +39,9 @@ reader.read() → TextDecoder(stream:true) → buffer 累积
 - `JSON.parse` 必须包 `try/catch`：网络异常或服务端心跳帧可能不是合法 JSON。
 - 不要假定 `delta.content` 一定存在：`finish_reason` 帧的 `delta` 通常为空对象。
 - **首帧是角色标识帧**：实测第一帧为 `delta: {"role":"assistant","content":""}`，content 为空字符串。用 `content ?? ''` 可安全跳过；若直接 `.content.length` 会拿到 0，虽不报错但需理解其语义。
+- **末帧是结束帧，content 同样为空但携带 usage**：实测末帧为 `delta: {"content":""}, "finish_reason":"stop", "usage":{"prompt_tokens":14,"completion_tokens":7,"total_tokens":21}`。只写 `if (delta) state.text += delta` 会因 content 为空而跳过整帧，连同 `usage` 一起丢弃——token 用量、成本统计全丢。
+  - **修复**：在帧解析里单独判断 `json.usage`，与 content 处理解耦，采集后经 `setUsage` 暴露到界面展示。
+  - **对称关系**：首帧空 content 载 role（声明角色），末帧空 content 载 finish_reason + usage（声明结束 + 用量）。两帧都是"内容为空但语义不空"，是手写 SSE 解析的一对经典漏点。
 
 ---
 
