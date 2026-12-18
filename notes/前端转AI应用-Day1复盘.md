@@ -53,7 +53,36 @@ data: {"id":"85dc36e0-...","object":"chat.completion.chunk",
 
 ---
 
-## 五、Day 2 待办
+## 五、补充：为什么请求体里要写 `stream: true`
+
+**先纠正层级**：`stream: true` 不是 `fetch` 的参数，也不在 `body` 的选项里；它是 `JSON.stringify` 进去的业务字段，由 DeepSeek API 读取，决定服务端以何种方式返回响应。
+
+```js
+fetch(url, {
+  method: 'POST',
+  body: JSON.stringify({
+    model: 'deepseek-chat',
+    messages: [...],
+    stream: true,   // ← API 的业务开关
+  }),
+})
+```
+
+**本质**：它改变的是服务端行为——每生成一个 token 就 flush 一次响应缓冲区，把这一小块推到网络上。前端的 `getReader()` / `TextDecoder` / `split('\n\n')` 全部是在**消费**这个行为。因果不能颠倒：先有服务端逐块推送，才有前端逐帧解析的价值。
+
+| 维度 | 未开启（默认） | `stream: true` |
+|---|---|---|
+| Content-Type | `application/json` | `text/event-stream` |
+| 响应体语义 | 一个完整 `chat.completion` 对象 | 连续的 `chat.completion.chunk` 帧 |
+| 首字延迟 | 等于整段生成时间（数秒） | 约等于第一个 token 生成时间（毫秒级） |
+| 读取方式 | `res.json()` | `res.body.getReader()` + 逐帧解析 |
+| 结束标志 | JSON 读完即结束 | `data: [DONE]` / `finish_reason` |
+
+**高频误区**：Fetch API 规范规定，任何 `fetch()` 响应的 `body` **本身就是 `ReadableStream`**，与 `stream` 参数无关。所以"用了 `getReader()`"不代表是流式请求——`getReader()` 是**传输层**能力，`stream: true` 是**应用层**语义。删掉 `stream: true` 后，`res.body` 依然能读，但读到的是一整坨完整 JSON（字段为 `message` 而非 `delta`，无 `data:` 前缀与 `[DONE]`）。
+
+---
+
+## 六、Day 2 待办
 
 - [ ] 手写 SSE 解析器：缓冲 → 按 `\n\n` 切帧 → 去 `data: ` 前缀 → `JSON.parse` → 取 `delta.content`
 - [ ] 处理 `[DONE]` 与 `finish_reason` 双重结束条件
