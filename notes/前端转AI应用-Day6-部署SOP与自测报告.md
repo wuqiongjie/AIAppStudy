@@ -96,11 +96,14 @@ const nextConfig = {
 
 ### 3.2 部署前准备（已完成）
 
-- [x] GitHub 仓库已存在：`git@github.com:wuqiongjie/AIAppStudy.git`，SSH 连通正常
+- [x] GitHub 仓库已存在且为**公开仓库**：`git@github.com:wuqiongjie/AIAppStudy.git`（API 返回 200，EdgeOne 可直接拉取）
+- [x] Day6 代码已 push：`d3e4799..2ded5ac main -> main`，远程 HEAD = 本地 HEAD
 - [x] 应用代码在本地通过生产构建（`npm run build` 零警告）
 - [x] 密钥只在 `.env.local`，已 gitignore，构建产物与源码均无 `sk-`
 - [x] `.env.example` 提供密钥模板（值为占位符）
 - [x] `next.config.mjs` 锁定 Turbopack 根目录，避免多 lockfile 推断问题
+
+> 部署平台拉的是 GitHub 上的代码，不是本地。因此 **push 是硬前置**——代码没 push，平台构建的就是旧版本或空仓库。本次已 push 到位。
 
 ### 3.3 关键：仓库是多项目结构
 
@@ -114,13 +117,44 @@ const nextConfig = {
 
 ### 3.4 路径 A：EdgeOne Pages（推荐）
 
-1. 打开腾讯云 EdgeOne Pages 控制台，用微信扫码登录
-2. 新建项目 → 导入 Git 仓库 → 授权 GitHub 访问 `wuqiongjie/AIAppStudy`
-3. 配置：根目录 `01-stream-chat/sdk-app`，框架 Next.js，构建命令 `npm run build`
-4. 环境变量：添加 `DEEPSEEK_API_KEY`，值填你的 DeepSeek 密钥（`sk-` 开头）
-5. 触发构建，等待完成，拿到平台分配的链接（形如 `*.edgeone.app`）
-6. 打开线上链接，按 3.6 节自测
-7. 把链接填进 `01-stream-chat/README.md` 与 `sdk-app/README.md`
+**方式一：一键部署链接（预填配置，强烈推荐）**
+
+已有腾讯云账号后，直接打开下面这条链接，仓库、根目录、构建命令、环境变量名都已预填，只需登录授权 + 填密钥：
+
+```
+https://edgeone.ai/pages/new?repository-url=https%3A%2F%2Fgithub.com%2Fwuqiongjie%2FAIAppStudy&project-name=stream-chat-assistant&root-directory=01-stream-chat%2Fsdk-app&install-command=npm%20install&build-command=npm%20run%20build&env=DEEPSEEK_API_KEY&env-description=DeepSeek%20API%20Key%20(sk-%20%E5%BC%80%E5%A4%B4)%2C%20%E4%BB%85%E5%9C%A8%E6%9C%8D%E5%8A%A1%E7%AB%AF%E4%BD%BF%E7%94%A8
+```
+
+预填内容：仓库 `wuqiongjie/AIAppStudy`、项目名 `stream-chat-assistant`、根目录 `01-stream-chat/sdk-app`、安装命令 `npm install`、构建命令 `npm run build`、环境变量名 `DEEPSEEK_API_KEY`。
+
+打开后按页面提示：① 微信扫码登录腾讯云（首次可能需实名认证）→ ② 授权 GitHub（选 **Only select repositories**，只授权 `AIAppStudy`，最小权限原则）→ ③ 环境变量值填入 DeepSeek 密钥 → ④ 核对配置 → ⑤ 开始部署。
+
+**方式二：控制台手动操作**
+
+1. 打开 EdgeOne Pages 控制台 `https://pages.edgeone.ai/`，微信扫码登录
+2. 新建项目 → 「从 Git 导入」→ 连接 GitHub → 授权仓库（选 Only select repositories）
+3. 选择仓库 `wuqiongjie/AIAppStudy`
+4. 配置构建（见下方"关键配置"）
+5. 环境变量：添加 `DEEPSEEK_API_KEY`，值填 DeepSeek 密钥（`sk-` 开头）
+6. 触发构建，等待 2–5 分钟，拿到链接（形如 `*.pages.edgeone.ai` / `*.edgeone.app`）
+7. 打开线上链接，按 3.6 节自测
+8. 把链接填进 `01-stream-chat/README.md` 与 `sdk-app/README.md`
+
+**关键配置（两种方式都要核对）**
+
+| 配置项 | 值 | 说明 |
+|---|---|---|
+| Framework Preset | Next.js | 平台自动识别，确认一下 |
+| Root Directory | `01-stream-chat/sdk-app` | **最容易漏**，多项目仓库必须指定 |
+| Install Command | `npm install` | 有 package-lock.json，默认即可 |
+| Build Command | `npm run build` | 与 package.json 一致 |
+| Output Directory | 默认（`./`） | SSR 应用（含 `/api/chat` 动态路由）**不能用静态导出**，保持默认 |
+| **Node.js 版本** | **22.11.0** | **关键**：AI SDK 7 要求 Node 22+，平台预装有 22.11.0，不能选 20.x |
+| 加速区域 | 全球（含中国大陆） | 见下方"加速区域陷阱" |
+
+> **加速区域陷阱**：搜索结果明确提示——选「全球（不含中国大陆）」时，平台分配的预览域名**国内访问会 401 拒绝**。本项目面向国内观众，必须选「含中国大陆」的加速区域。用平台分配的 `*.edgeone.app` 域名**免备案**；只有绑定自有域名 + 中国大陆加速才需 ICP 备案。学习期用平台链接即可。
+
+> **环境变量生效时机**：EdgeOne 的环境变量修改只对**新部署**生效，不影响已有部署。若部署后改了密钥，需手动触发一次重新部署。
 
 ### 3.5 路径 B：Vercel（备选）
 
@@ -149,7 +183,11 @@ const nextConfig = {
 | 坑 | 现象 | 解决 |
 |---|---|---|
 | 忘记设 Root Directory | 构建报"找不到 package.json" | 设为 `01-stream-chat/sdk-app` |
-| 环境变量漏配 | 线上返回 401「密钥无效」 | 平台控制台补 `DEEPSEEK_API_KEY` 后重新部署 |
+| Node 版本选错 | 构建报 AI SDK 需要 Node 22+ | 选 **22.11.0**（平台预装最高版），不能选 20.x |
+| 加速区域选错 | 平台预览域名国内访问 401 | 选「全球（含中国大陆）」；平台域名免备案 |
+| 环境变量漏配 | 线上返回 401「密钥无效」 | 平台控制台补 `DEEPSEEK_API_KEY` 后**重新部署**（改变量不自动生效） |
+| 改密钥后不重新部署 | 仍用旧密钥 | 环境变量只对新部署生效，手动触发一次重新部署 |
+| 代码没 push | 平台构建的是旧版本 | 部署前先 `git push origin main`（本次已完成） |
 | 多 lockfile 推断错误 | 构建上下文不一致 | 已在 `next.config.mjs` 锁定 `turbopack.root` |
 | 免费层函数超时 | 长回答被截断 | EdgeOne 120s / Vercel Hobby 300s 限制，本项目 timeout 30s 内，不受影响 |
 
