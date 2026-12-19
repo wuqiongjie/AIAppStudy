@@ -165,7 +165,7 @@ https://edgeone.ai/pages/new?repository-url=https%3A%2F%2Fgithub.com%2Fwuqiongji
 | Install Command | `npm install` | 有 package-lock.json，默认即可 |
 | Build Command | `npm run build` | 与 package.json 一致 |
 | Output Directory | `.next` | 框架预设选 Next 后平台**自动填 `.next`**，这是 Next.js 全栈（SSR + API 路由）的标准值，**不要改成 `./` 或 `out`** |
-| **Node.js 版本** | **22.11.0** | **关键**：AI SDK 7 要求 Node 22+，平台预装有 22.11.0，不能选 20.x |
+| **Node.js 版本** | **22.11.0** | **关键**：AI SDK 7 要求 Node 22+。创建向导里**没有**该选项，已通过代码根目录的 `edgeone.json` 锁定（优先级高于控制台），无需手填 |
 | 加速区域 | 全球（含中国大陆） | 见下方"加速区域陷阱" |
 
 > **加速区域陷阱**：选「全球（不含中国大陆）」时，平台分配的默认域名**国内访问直接 401 拒绝**（非大陆网络才能访问）。本项目面向国内观众，必须选「含中国大陆」的加速区域。但注意——含大陆区域的项目域名/部署域名也不是长期链接，只有 3 小时预览有效期，详见 3.8 节。
@@ -199,7 +199,7 @@ https://edgeone.ai/pages/new?repository-url=https%3A%2F%2Fgithub.com%2Fwuqiongji
 | 坑 | 现象 | 解决 |
 |---|---|---|
 | 忘记设 Root Directory | 构建报"找不到 package.json" | 设为 `01-stream-chat/sdk-app` |
-| Node 版本选错 | 构建报 AI SDK 需要 Node 22+ | 选 **22.11.0**（平台预装最高版），不能选 20.x |
+| Node 版本选错 | 构建报 AI SDK 需要 Node 22+ | 已在 `sdk-app/edgeone.json` 写死 `nodeVersion: 22.11.0`；创建向导无此选项，项目创建后在「项目设置 - Node.js 版本」也可改 |
 | 加速区域选错 | 平台预览域名国内访问 401 | 选「全球（含中国大陆）」；见 3.8 节链接有效期 |
 | 环境变量漏配 | 线上返回 401「密钥无效」 | 平台控制台补 `DEEPSEEK_API_KEY` 后**重新部署**（改变量不自动生效） |
 | 改密钥后不重新部署 | 仍用旧密钥 | 环境变量只对新部署生效，手动触发一次重新部署 |
