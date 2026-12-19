@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { usePersistentChat } from './usePersistentChat'
-import MarkdownMessage from './MarkdownMessage'
+import MarkdownOrText from './MarkdownOrText'
 
 export default function Page() {
   // v5+ 起 hook 不再管理输入状态，输入框由组件自己持有
@@ -67,7 +67,7 @@ export default function Page() {
                       <span className="cursor" />
                     </span>
                   ) : m.role === 'assistant' ? (
-                    <MarkdownMessage content={text} />
+                    <MarkdownOrText content={text} />
                   ) : (
                     <span className="plain-text">{text}</span>
                   )}

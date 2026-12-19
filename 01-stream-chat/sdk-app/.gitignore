@@ -8,3 +8,5 @@ next-env.d.ts
 # 本地端到端测试脚本（含本机绝对路径）
 test-persistence.mjs
 test-markdown.mjs
+test-ondemand.mjs
+test-hasmarkdown.ts

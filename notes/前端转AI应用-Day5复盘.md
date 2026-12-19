@@ -90,10 +90,13 @@ const restored = JSON.parse(raw) as UIMessage[]
 
 - `app/usePersistentChat.ts`（新增）：持久化 hook，封装读取、注入、落盘、清空
 - `app/MarkdownMessage.tsx`（新增）：Markdown 渲染组件（gfm + 代码高亮）
+- `app/hasMarkdown.ts`（新增）：AST 判定函数（unified + remark，按需渲染）
+- `app/MarkdownOrText.tsx`（新增）：按需分流组件（useMemo 缓存判定）
 - `app/page.tsx`：改用 `usePersistentChat()`，加"清空历史"按钮与 hydrate 首屏；assistant 消息按 isStreaming 分流渲染
 - `app/layout.tsx`：引入 highlight.js 高亮主题 CSS
 - `app/globals.css`：持久化样式 + 完整 Markdown 排版样式
-- `test-persistence.mjs`、`test-markdown.mjs`：Playwright 端到端测试脚本（含本机路径，已 gitignore，不入库）
+- `test-persistence.mjs`、`test-markdown.mjs`、`test-ondemand.mjs`：Playwright 端到端测试脚本（含本机路径，已 gitignore，不入库）
+- `test-hasmarkdown.ts`：判定逻辑单元测试（npx tsx 运行，含本机环境依赖，不入库）
 
 ---
 
@@ -151,6 +154,45 @@ const isStreaming = m.role === 'assistant' && isBusy && idx === messages.length 
 
 与 AI SDK 不同，这套 unified 生态 API 稳定，W1 计划的组合写法无需修改——但仍先查证再动手，形成习惯。
 
+### 6.5 按需渲染：只对该走 Markdown 的消息走 Markdown
+
+**问题**：上面的实现里，所有 assistant 消息完成后都走 Markdown 渲染。纯文本回复（如"你好"）也被解析一遍，虽然视觉差异很小，但存在不必要的解析开销与误渲染风险（如普通文本里的 `#`、`*` 被当语法）。
+
+**三方案对比**：
+
+| 方案 | 判定方式 | 准确度 | 风险 |
+|---|---|---|---|
+| A · 正则启发式 | 匹配 `# `、`` ``` ``、`\|`、`**` 等标记 | 低 | 中文里的 `*`、话题标签 `#`、破折号 `- ` 会误判 |
+| **B · AST 检测（采用）** | remark 解析成 mdast，检查非基础节点 | 高 | 需与渲染插件一致；多一次解析（可缓存） |
+| C · 渲染期收集 | `components` 回调统计实际标签 | 高 | 判定太晚，不如 B 干净 |
+
+**采用 B 的核心理由**：判定器与渲染器用同一套 remark 解析器，"检测到有 Markdown"与"渲染器真会渲染出结构"是同一件事，不会出现正则方案那种错位。
+
+实现（`app/hasMarkdown.ts`）：
+
+```ts
+const processor = unified().use(remarkParse).use(remarkGfm) // 插件须与 MarkdownMessage 一致
+const BASE_TYPES = new Set(['root', 'paragraph', 'text'])   // 任何文本都会产生的基础节点
+
+export function hasMarkdown(text: string): boolean {
+  if (!text) return false
+  const tree = processor.parse(text) as Root
+  let found = false
+  visit(tree, (node) => {
+    if (!BASE_TYPES.has(node.type)) { found = true; return EXIT }
+  })
+  return found
+}
+```
+
+判定逻辑：标题/代码块/列表/表格/引用/加粗/行内代码/链接都会产生基础三类之外的节点，命中即判有；纯文本只有 `root → paragraph → text`，判无。
+
+**接入方式**（`app/MarkdownOrText.tsx`）：封装 `useMemo(() => hasMarkdown(content), [content])` 缓存判定，流式期间仍走纯文本不变，完成态与历史消息按判定结果分流。用户消息始终纯文本。
+
+**依赖声明**：`unified`、`remark-parse`、`unist-util-visit` 原本是 react-markdown 的传递依赖，直接 import 属"依赖未声明"，react-markdown 升级可能断。已显式写入 `package.json`（11.0.5 / 11.0.0 / 5.2.0）。
+
+**边界说明**：模型输出 `# 标题` 会被正确判为有 Markdown——这是对的，渲染器本就如此渲染；纯文本 `a * b` remark 依词边界规则不会误判为斜体，比正则稳。判定器的"误判"基本等于渲染器自身行为，不构成额外问题。
+
 ---
 
 ## 七、验证结果（全绿）
@@ -185,6 +227,18 @@ const isStreaming = m.role === 'assistant' && isBusy && idx === messages.length 
 | 6 | 刷新后历史消息仍为 Markdown（含 pre + table） | ✓ |
 
 > 测试脚本：`test-markdown.mjs`。第 1 项初次失败是取样时序问题（等 900ms 时已生成完成），改为监听 `status: streaming` 后取样通过——印证了切换逻辑本身正确。
+
+**按需渲染 —— 判定逻辑单元测试 16/16 + 端到端 4/4 全通过**：
+
+- 判定逻辑（`test-hasmarkdown.ts`，npx tsx 运行）：纯文本短句/长句/中文含星号判无；标题/代码块/行内代码/加粗/列表/表格/引用/链接/删除线/任务列表/水平线判有；空串判无
+- 端到端（`test-ondemand.mjs`）：
+
+| # | 测试项 | 结果 |
+|---|---|---|
+| 1 | 纯文本消息走 plain-text | ✓ |
+| 2 | 含 Markdown 消息走 markdown-body | ✓ |
+| 3 | 刷新后纯文本仍 plain-text | ✓ |
+| 4 | 刷新后 Markdown 仍渲染（含 pre + table） | ✓ |
 
 ---
 
