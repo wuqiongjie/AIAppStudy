@@ -1,0 +1,47 @@
+<svg role="img" viewBox="0 0 680 288" width="100%" xmlns="http://www.w3.org/2000/svg">
+<title>会话持久化的三个独立问题</title>
+<desc>读取时的 hydrate、变化时的写回、多会话的隔离</desc>
+<defs>
+  <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+<text x="40" y="40" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="14" font-weight="500" fill="#1f2329">问题一 · 读：hydrate 时机</text>
+<g>
+  <rect x="40" y="56" width="180" height="56" rx="8" stroke-width="0.5" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="130" y="74" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#1e40af">localStorage</text>
+  <text x="130" y="94" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#3b82f6">页面加载时读取</text>
+</g>
+<line x1="224" y1="84" x2="262" y2="84" stroke="#94a3b8" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+<g>
+  <rect x="266" y="56" width="180" height="56" rx="8" stroke-width="0.5" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="356" y="74" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#1e40af">useChat</text>
+  <text x="356" y="94" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#3b82f6">messages 参数注入</text>
+</g>
+<line x1="450" y1="84" x2="488" y2="84" stroke="#94a3b8" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+<g>
+  <rect x="492" y="56" width="148" height="56" rx="8" stroke-width="0.5" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="566" y="74" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#1e40af">界面恢复</text>
+  <text x="566" y="94" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#3b82f6">SSR 无 mismatch</text>
+</g>
+<text x="40" y="146" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="14" font-weight="500" fill="#1f2329">问题二 · 写：变化即落盘</text>
+<g>
+  <rect x="40" y="162" width="180" height="56" rx="8" stroke-width="0.5" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="130" y="180" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#0f766e">messages 变化</text>
+  <text x="130" y="200" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#14b8a6">每次 delta 都触发</text>
+</g>
+<line x1="224" y1="190" x2="262" y2="190" stroke="#94a3b8" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+<g>
+  <rect x="266" y="162" width="180" height="56" rx="8" stroke-width="0.5" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="356" y="180" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#0f766e">ready 时落盘</text>
+  <text x="356" y="200" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#14b8a6">JSON.stringify</text>
+</g>
+<line x1="450" y1="190" x2="488" y2="190" stroke="#94a3b8" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+<g>
+  <rect x="492" y="162" width="148" height="56" rx="8" stroke-width="0.5" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="566" y="180" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#0f766e">localStorage</text>
+  <text x="566" y="200" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#14b8a6">覆盖旧值</text>
+</g>
+<text x="40" y="252" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="14" font-weight="500" fill="#1f2329">问题三 · 隔离：id 决定会话边界</text>
+<text x="40" y="278" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#646a73">useChat({"id, messages"}) — 不同 id 存不同 key，切换即换会话</text>
+</svg>

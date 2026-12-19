@@ -33,12 +33,33 @@ body {
   font-weight: 600;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .tag {
   font-size: 12px;
   color: #8a9099;
   background: #f2f3f5;
   padding: 4px 10px;
   border-radius: 12px;
+}
+
+.clear {
+  border: 1px solid #eef0f2;
+  background: #fff;
+  color: #8a9099;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.clear:hover {
+  color: #cf3b3b;
+  border-color: #cf3b3b;
 }
 
 .chat {

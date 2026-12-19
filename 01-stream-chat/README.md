@@ -4,8 +4,9 @@
 - **核心能力**：SSE 流式渲染、上下文管理、Markdown/代码块、中止请求
 - **验收标准**：打字机效果 + 历史记录 + 中止请求 + 刷新不丢
 - **技术栈**：Next.js + Vercel AI SDK（useChat / streamText）
-- **进度**：Day1 裸调 → Day2 手写 SSE + React 打字机（`src/`）→ Day3 AI SDK 重写（`sdk-app/`，当前 AI SDK 7）→ Day4 安全/错误/中止加固
+- **进度**：Day1 裸调 → Day2 手写 SSE + React 打字机（`src/`）→ Day3 AI SDK 重写（`sdk-app/`，当前 AI SDK 7）→ Day4 安全/错误/中止加固 → Day5 会话持久化（localStorage）
 - **W1 每日详细计划**：见 `notes/前端转AI应用-W1每日详细计划.md`（含逐日安排与代码骨架，注意骨架为旧版 API，以复盘为准）
 - **Day3 复盘**：见 `notes/前端转AI应用-Day3复盘.md`（含新旧 API 对照、v7 踩坑、对话流程、代理辨析）
 - **Day4 复盘**：见 `notes/前端转AI应用-Day4复盘.md`（含密钥审计、错误分类、中止链路、输入校验）
+- **Day5 复盘**：见 `notes/前端转AI应用-Day5复盘.md`（含会话持久化三问题、hydrate 时机、Playwright 端到端测试）
 - **部署上线方案**：见 `notes/前端转AI应用-部署上线方案.md`（免费 Serverless 平台对比与 Day 6 清单）
