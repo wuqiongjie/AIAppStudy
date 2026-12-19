@@ -164,7 +164,7 @@ https://edgeone.ai/pages/new?repository-url=https%3A%2F%2Fgithub.com%2Fwuqiongji
 | Root Directory | `01-stream-chat/sdk-app` | **最容易漏**，多项目仓库必须指定 |
 | Install Command | `npm install` | 有 package-lock.json，默认即可 |
 | Build Command | `npm run build` | 与 package.json 一致 |
-| Output Directory | 默认（`./`） | SSR 应用（含 `/api/chat` 动态路由）**不能用静态导出**，保持默认 |
+| Output Directory | `.next` | 框架预设选 Next 后平台**自动填 `.next`**，这是 Next.js 全栈（SSR + API 路由）的标准值，**不要改成 `./` 或 `out`** |
 | **Node.js 版本** | **22.11.0** | **关键**：AI SDK 7 要求 Node 22+，平台预装有 22.11.0，不能选 20.x |
 | 加速区域 | 全球（含中国大陆） | 见下方"加速区域陷阱" |
 
