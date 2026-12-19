@@ -1,7 +1,7 @@
-# 前端转 AI 应用：Day 5 复盘 — 会话持久化
+# 前端转 AI 应用：Day 5 复盘 — 会话持久化 + Markdown 渲染
 
-> 日期：2026-12-19（周六）。对应 `前端转AI应用-W1每日详细计划.md` Day 5（上半：会话持久化）。
-> 过关状态：构建通过；浏览器端到端测试见下方验证结果。
+> 日期：2026-12-19（周六）。对应 `前端转AI应用-W1每日详细计划.md` Day 5（上半：会话持久化；下半：Markdown 渲染）。
+> 过关状态：构建通过；浏览器端到端测试见下方验证结果（持久化 9 项 + Markdown 6 项全绿）。
 > 目录：`01-stream-chat/sdk-app/`。
 
 ---
@@ -89,13 +89,71 @@ const restored = JSON.parse(raw) as UIMessage[]
 ## 五、产出文件
 
 - `app/usePersistentChat.ts`（新增）：持久化 hook，封装读取、注入、落盘、清空
-- `app/page.tsx`：改用 `usePersistentChat()`，加"清空历史"按钮与 hydrate 首屏
-- `app/globals.css`：加 `.header-actions` / `.clear` 样式
-- `test-persistence.mjs`：Playwright 端到端测试脚本
+- `app/MarkdownMessage.tsx`（新增）：Markdown 渲染组件（gfm + 代码高亮）
+- `app/page.tsx`：改用 `usePersistentChat()`，加"清空历史"按钮与 hydrate 首屏；assistant 消息按 isStreaming 分流渲染
+- `app/layout.tsx`：引入 highlight.js 高亮主题 CSS
+- `app/globals.css`：持久化样式 + 完整 Markdown 排版样式
+- `test-persistence.mjs`、`test-markdown.mjs`：Playwright 端到端测试脚本（含本机路径，已 gitignore，不入库）
 
 ---
 
-## 六、验证结果（全绿）
+## 六、Markdown 渲染（下半）
+
+### 6.1 渲染管线：三段 + 两个插件插槽
+
+![Markdown 渲染管线](./Day5-Markdown渲染管线.svg)
+
+`react-markdown` 内部是 unified 生态的三段管线：Markdown 源码 → remark 解析成 mdast → rehype 转成 hast → React 渲染 DOM。两个插件各插一段：
+
+| 插件 | 挂载点 | 职责 |
+|---|---|---|
+| `remark-gfm` | remark 阶段 | 扩展 GitHub Flavored Markdown：表格、删除线、任务列表、自动链接 |
+| `rehype-highlight` | rehype 阶段 | 识别代码块语言，给 `<code>` 加 `hljs` 与 `language-*` class，配 `highlight.js/styles/*.css` 上色 |
+
+**安全边界**：react-markdown 默认不渲染原始 HTML（`skipHtml` 语义），高亮只注入 class 不注入脚本，因此 XSS 面很窄。项目里未开启 `rehype-raw`，保持这一默认。
+
+### 6.2 真正的难点：流式"半截 Markdown"
+
+计划里没提、但实操必然遇到的问题：模型逐字输出时，某一帧内容可能是未闭合的 `` ```js const a = 1 ``。若此时直接交给解析器：
+
+- 未闭合的 ``` 会吞掉后续所有文字，整段变代码块样式
+- 每来一帧布局剧烈跳动，打字机效果被破坏
+
+**策略：流式期间按纯文本渲染，结束后切 Markdown**：
+
+![流式半截 Markdown 问题与对策](./Day5-流式Markdown对策.svg)
+
+```tsx
+const isStreaming = m.role === 'assistant' && isBusy && idx === messages.length - 1
+// isStreaming：纯文本 + 光标，保留打字机平滑
+// 否则（含历史消息）：<MarkdownMessage content={text} />
+```
+
+判断依据只用 `isBusy`（status 为 submitted/streaming）。中止后 status 回 `ready`、内容已完整，此时最后一条消息也走 Markdown——边界正确。
+
+### 6.3 实现要点
+
+- `app/MarkdownMessage.tsx`（新增）：封装 `ReactMarkdown` + 两个插件，`useMemo` 按 content 缓存避免重复解析；覆盖 `pre` 组件加 `.md-pre` 类名
+- `app/layout.tsx`：引入 `highlight.js/styles/github.css`（浅色主题，与界面协调；全局 CSS 只能从 layout 引入）
+- `app/page.tsx`：assistant 消息按 isStreaming 分流；用户消息始终纯文本（不必要地解析 Markdown 无意义）
+- `app/globals.css`：`.bubble` 去掉 `white-space: pre-wrap`（干扰块级布局），改用 `.plain-text` 单独保留空白；补代码块、表格、行内代码、标题、引用等样式
+
+**踩坑**：CSS 里 `.markdown-body` 与组件根类名 `.md-body` 不一致，靠给组件加双类名 `markdown-body md-body` 对齐——写完样式必须回头核对组件实际类名。
+
+### 6.4 版本查证（本次无过时问题）
+
+| 包 | 版本 | 说明 |
+|---|---|---|
+| react-markdown | 10.1.0 | peer `react >=18`，兼容本项目 React 19.2.1 |
+| remark-gfm | 4.0.1 | 稳定 |
+| rehype-highlight | 7.0.2 | 稳定 |
+| highlight.js | 11.13.0 | 提供 `styles/github.css` 等主题 |
+
+与 AI SDK 不同，这套 unified 生态 API 稳定，W1 计划的组合写法无需修改——但仍先查证再动手，形成习惯。
+
+---
+
+## 七、验证结果（全绿）
 
 - `npm run build`：Turbopack + TypeScript 通过
 - 运行时源码确认：`useChat` 靠 `id` 用 `useMemo` 缓存 Chat 实例，`messages` 只注入一次
@@ -115,9 +173,22 @@ const restored = JSON.parse(raw) as UIMessage[]
 
 > 测试脚本：`test-persistence.mjs`。这套测试证明了三个独立问题（读/写/隔离）中的"读"与"写"闭环成立。多会话隔离（改 id）因当前 UI 固定 `id: 'default'`，留待后续扩展时验证。
 
+**Markdown 渲染 —— 浏览器端到端（Playwright）6 项全通过**：
+
+| # | 测试项 | 结果 |
+|---|---|---|
+| 1 | 流式期间 assistant 用纯文本（status: streaming） | ✓ |
+| 2 | 生成完成后切换 Markdown 渲染 | ✓ |
+| 3 | 代码块渲染为 `<pre>` | ✓ |
+| 4 | 代码高亮 class（hljs）已注入 | ✓ |
+| 5 | GFM 表格渲染 | ✓ |
+| 6 | 刷新后历史消息仍为 Markdown（含 pre + table） | ✓ |
+
+> 测试脚本：`test-markdown.mjs`。第 1 项初次失败是取样时序问题（等 900ms 时已生成完成），改为监听 `status: streaming` 后取样通过——印证了切换逻辑本身正确。
+
 ---
 
-## 七、下一步（Day5 下半 + Day6）
+## 八、下一步（Day6）
 
-- **Markdown 渲染**：`react-markdown` + `remark-gfm`，代码块高亮
-- **Day6**：自测清单 + 部署上线（Vercel）+ 写完整项目 README
+- 自测清单逐项过（打字机、中止、刷新不丢、Markdown、密钥、错误态）
+- 部署上线（Vercel）+ 写完整项目 README + 截图

@@ -8,12 +8,16 @@
     "start": "next start"
   },
   "dependencies": {
-    "ai": "^7.1.15",
-    "@ai-sdk/react": "^4.0.211",
     "@ai-sdk/openai-compatible": "^3.0.109",
+    "@ai-sdk/react": "^4.0.211",
+    "ai": "^7.1.15",
+    "highlight.js": "^11.13.0",
     "next": "^16.5.3",
     "react": "^19.2.1",
-    "react-dom": "^19.2.1"
+    "react-dom": "^19.2.1",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

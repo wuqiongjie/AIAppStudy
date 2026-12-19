@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import './globals.css'
+import 'highlight.js/styles/github.css'
 
 export const metadata: Metadata = {
   title: '流式 AI 对话助手 · AI SDK 版',
