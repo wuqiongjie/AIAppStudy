@@ -1,0 +1,24 @@
+{
+  "name": "stream-chat-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "ai": "^7.1.15",
+    "@ai-sdk/react": "^4.0.211",
+    "@ai-sdk/openai-compatible": "^3.0.109",
+    "next": "^16.5.3",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.2.1",
+    "@types/react-dom": "^19.2.1",
+    "typescript": "^5.9.3"
+  }
+}
