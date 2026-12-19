@@ -4,7 +4,8 @@
 - **核心能力**：SSE 流式渲染、上下文管理、Markdown/代码块、中止请求
 - **验收标准**：打字机效果 + 历史记录 + 中止请求 + 刷新不丢
 - **技术栈**：Next.js + Vercel AI SDK（useChat / streamText）
-- **进度**：Day1 裸调 → Day2 手写 SSE + React 打字机（`src/`）→ Day3 AI SDK 重写（`sdk-app/`，当前 AI SDK 7）→ Day4 安全/错误/中止加固 → Day5 会话持久化（localStorage）+ Markdown 渲染 → Day6 自测 6 项全绿 + 达到可部署状态（线上链接待部署）
+- **进度**：Day1 裸调 → Day2 手写 SSE + React 打字机（`src/`）→ Day3 AI SDK 重写（`sdk-app/`，当前 AI SDK 7）→ Day4 安全/错误/中止加固 → Day5 会话持久化（localStorage）+ Markdown 渲染 → Day6 自测 6 项全绿 + **已部署上线**（EdgeOne Pages 国内站，线上自测 14/14 通过）
+- **线上地址**：`https://ai-app-study-dpsenzmdp0ta.edgeone.run`（签名预览链接，3 小时有效，过期从控制台点「预览」刷新）
 - **项目 README**：见 `sdk-app/README.md`（技术栈、运行方式、功能演示截图、自测结果、部署说明）
 - **功能演示截图**：见 `sdk-app/docs/`（空态 / 流式打字机 / Markdown 完成态）
 - **W1 每日详细计划**：见 `notes/前端转AI应用-W1每日详细计划.md`（含逐日安排与代码骨架，注意骨架为旧版 API，以复盘为准）
