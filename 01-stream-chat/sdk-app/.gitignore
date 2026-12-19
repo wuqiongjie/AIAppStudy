@@ -10,3 +10,5 @@ test-persistence.mjs
 test-markdown.mjs
 test-ondemand.mjs
 test-hasmarkdown.ts
+test-day6.mjs
+test-screenshots.mjs

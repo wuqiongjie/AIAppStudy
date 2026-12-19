@@ -1,0 +1,31 @@
+<svg width="100%" viewBox="0 0 680 320" xmlns="http://www.w3.org/2000/svg" role="img">
+<title>从开发完成到可交付的三道门槛</title>
+<desc>自测、部署、文档三层门槛，逐层把能跑的代码变成别人可访问可复现的作品</desc>
+<defs>
+<marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+<text class="th" x="40" y="34" fill="var(--foreground)">开发完成 ≠ 可交付</text>
+<text class="ts" x="40" y="56" fill="var(--muted-foreground)">三层门槛，逐层把「能跑」变成「别人能访问、能复现」</text>
+<g class="c-blue">
+<rect x="40" y="76" width="600" height="58" rx="10" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text class="th" x="60" y="98" dominant-baseline="central" fill="var(--node-text)">1 · 自测</text>
+<text class="ts" x="60" y="118" dominant-baseline="central" fill="var(--node-text-sub)">证明前五天能力真实可用 · 6 项清单全绿 · 构建零警告</text>
+<text class="ts" x="600" y="108" text-anchor="end" dominant-baseline="central" fill="var(--node-text)">证明</text>
+</g>
+<line class="arr" x1="340" y1="134" x2="340" y2="150"/>
+<g class="c-teal">
+<rect x="40" y="152" width="600" height="58" rx="10" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text class="th" x="60" y="174" dominant-baseline="central" fill="var(--node-text)">2 · 部署</text>
+<text class="ts" x="60" y="194" dominant-baseline="central" fill="var(--node-text-sub)">应用壳 + 代理函数上 Serverless · 密钥作环境变量 · 拿到公开链接</text>
+<text class="ts" x="600" y="184" text-anchor="end" dominant-baseline="central" fill="var(--node-text)">交付</text>
+</g>
+<line class="arr" x1="340" y1="210" x2="340" y2="226"/>
+<g class="c-amber">
+<rect x="40" y="228" width="600" height="58" rx="10" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text class="th" x="60" y="250" dominant-baseline="central" fill="var(--node-text)">3 · 文档</text>
+<text class="ts" x="60" y="270" dominant-baseline="central" fill="var(--node-text-sub)">README 可复现 · 截图佐证 · SOP 让账号到位后照做即可</text>
+<text class="ts" x="600" y="260" text-anchor="end" dominant-baseline="central" fill="var(--node-text)">可复现</text>
+</g>
+</svg>
