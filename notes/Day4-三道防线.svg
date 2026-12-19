@@ -1,0 +1,47 @@
+<svg role="img" viewBox="0 0 680 300" width="100%" xmlns="http://www.w3.org/2000/svg">
+<title>Day4 三道防线：密钥安全、错误分类、中止链路</title>
+<desc>三条防线分别作用在构建期、响应期和流期间</desc>
+<defs>
+  <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M2 1L8 5L2 9" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </marker>
+</defs>
+<text x="40" y="40" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="14" font-weight="500" fill="#1f2329">第一道 · 构建期：密钥不出服务端</text>
+<g>
+  <rect x="40" y="56" width="180" height="56" rx="8" stroke-width="0.5" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="130" y="74" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#1e40af">.env.local</text>
+  <text x="130" y="94" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#3b82f6">密钥只在服务端</text>
+</g>
+<line x1="224" y1="84" x2="262" y2="84" stroke="#94a3b8" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+<g>
+  <rect x="266" y="56" width="180" height="56" rx="8" stroke-width="0.5" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="356" y="74" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#1e40af">route.ts 注入</text>
+  <text x="356" y="94" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#3b82f6">process.env 读取</text>
+</g>
+<line x1="450" y1="84" x2="488" y2="84" stroke="#94a3b8" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+<g>
+  <rect x="492" y="56" width="148" height="56" rx="8" stroke-width="0.5" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="566" y="74" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#1e40af">前端 bundle</text>
+  <text x="566" y="94" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#3b82f6">搜不到 sk-</text>
+</g>
+<text x="40" y="146" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="14" font-weight="500" fill="#1f2329">第二道 · 响应期：错误分类后上屏</text>
+<g>
+  <rect x="40" y="162" width="180" height="56" rx="8" stroke-width="0.5" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="130" y="180" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#0f766e">APICallError</text>
+  <text x="130" y="200" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#14b8a6">statusCode 字段</text>
+</g>
+<line x1="224" y1="190" x2="262" y2="190" stroke="#94a3b8" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+<g>
+  <rect x="266" y="162" width="180" height="56" rx="8" stroke-width="0.5" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="356" y="180" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#0f766e">onError 映射</text>
+  <text x="356" y="200" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#14b8a6">429/超时/网络</text>
+</g>
+<line x1="450" y1="190" x2="488" y2="190" stroke="#94a3b8" stroke-width="1" fill="none" marker-end="url(#arrowhead)"/>
+<g>
+  <rect x="492" y="162" width="148" height="56" rx="8" stroke-width="0.5" fill="#f0fdfa" stroke="#99f6e4"/>
+  <text x="566" y="180" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="13" fill="#0f766e">error 态</text>
+  <text x="566" y="200" text-anchor="middle" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#14b8a6">明确提示</text>
+</g>
+<text x="40" y="252" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="14" font-weight="500" fill="#1f2329">第三道 · 流期间：stop() 贯通中止信号</text>
+<text x="40" y="278" dominant-baseline="central" font-family="-apple-system, sans-serif" font-size="12" fill="#646a73">浏览器 AbortController → transport → req.signal → streamText.abortSignal → provider 断流</text>
+</svg>

@@ -6,7 +6,11 @@ import { useEffect, useRef, useState } from 'react'
 export default function Page() {
   // v5+ 起 hook 不再管理输入状态，输入框由组件自己持有
   const [input, setInput] = useState('')
-  const { messages, sendMessage, status, stop, error, regenerate } = useChat()
+  const [stopped, setStopped] = useState(false)
+  // onError 做兜底：服务端已把错误映射成中文，这里只记录便于排查
+  const { messages, sendMessage, status, stop, error, regenerate } = useChat({
+    onError: (err) => console.error('[chat] 请求失败：', err.message),
+  })
   const bottomRef = useRef<HTMLDivElement>(null)
 
   const isBusy = status === 'submitted' || status === 'streaming'
@@ -19,6 +23,7 @@ export default function Page() {
     e.preventDefault()
     const text = input.trim()
     if (!text || isBusy) return
+    setStopped(false)
     void sendMessage({ text }) // 核心：一行替代手写 fetch + 分帧 + 平滑队列
     setInput('')
   }
@@ -76,7 +81,14 @@ export default function Page() {
           aria-label="消息输入"
         />
         {isBusy ? (
-          <button type="button" className="stop" onClick={stop}>
+          <button
+            type="button"
+            className="stop"
+            onClick={() => {
+              stop()
+              setStopped(true)
+            }}
+          >
             停止生成
           </button>
         ) : (
@@ -85,7 +97,10 @@ export default function Page() {
           </button>
         )}
       </form>
-      <div className="status">status: {status}</div>
+      <div className="status">
+        status: {status}
+        {stopped && !isBusy && !error ? ' · 已停止生成' : ''}
+      </div>
     </div>
   )
 }
