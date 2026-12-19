@@ -1,0 +1,43 @@
+<svg role="img" viewBox="0 0 680 625" width="100%" xmlns="http://www.w3.org/2000/svg">
+<title>useState 语法拆解与更新闭环</title>
+<desc>上半部分拆解 const [hydrated, setHydrated] = useState(false) 的四个组成部分，下半部分展示调用 setter 触发重渲染的闭环</desc>
+<defs>
+<marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="#8a9099" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+<text x="40" y="28" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="500" fill="#1f2329">这一行 = 申请一个状态槽位，同时拿到读、写两个把手</text>
+<rect x="40" y="44" width="600" height="48" rx="8" fill="#f7f8fa" stroke="#e2e5ea" stroke-width="0.5"/>
+<text x="56" y="72" font-family="Consolas, 'Courier New', monospace" font-size="14" dominant-baseline="central"><tspan fill="#1f2329">const [</tspan><tspan fill="#2b5cbb">hydrated</tspan><tspan fill="#1f2329">, </tspan><tspan fill="#18706b">setHydrated</tspan><tspan fill="#1f2329">] = useState(false)</tspan></text>
+<rect x="40" y="108" width="190" height="52" rx="8" fill="#f7f8fa" stroke="#e2e5ea" stroke-width="0.5"/>
+<text x="56" y="134" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#1f2329" dominant-baseline="central">const [ ... ]</text>
+<text x="246" y="134" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#1f2329" dominant-baseline="central">数组解构：一次声明两个变量，接收 Hook 返回的数组</text>
+<rect x="40" y="172" width="190" height="52" rx="8" fill="#e8f0fe" stroke="#b8d0f0" stroke-width="0.5"/>
+<text x="56" y="198" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#2b5cbb" dominant-baseline="central">hydrated</text>
+<text x="246" y="198" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#1f2329" dominant-baseline="central">读把手：本次渲染的状态快照，首次为 false</text>
+<rect x="40" y="236" width="190" height="52" rx="8" fill="#e3f5f4" stroke="#a8dedb" stroke-width="0.5"/>
+<text x="56" y="262" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#18706b" dominant-baseline="central">setHydrated</text>
+<text x="246" y="262" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#1f2329" dominant-baseline="central">写把手：唯一修改入口，调用后触发组件重渲染</text>
+<rect x="40" y="300" width="190" height="52" rx="8" fill="#f7f8fa" stroke="#e2e5ea" stroke-width="0.5"/>
+<text x="56" y="326" font-family="Consolas, 'Courier New', monospace" font-size="13" fill="#1f2329" dominant-baseline="central">useState(false)</text>
+<text x="246" y="326" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#1f2329" dominant-baseline="central">调用 Hook；false 只是首次渲染的初始值</text>
+<line x1="40" y1="372" x2="640" y2="372" stroke="#e2e5ea" stroke-width="0.5"/>
+<text x="40" y="398" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="500" fill="#1f2329">更新闭环：调用 setter 才走通，直接改值无效</text>
+<rect x="40" y="414" width="160" height="56" rx="8" fill="#e3f5f4" stroke="#a8dedb" stroke-width="0.5"/>
+<text x="120" y="434" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="500" text-anchor="middle" fill="#18706b" dominant-baseline="central">调用 setter</text>
+<text x="120" y="454" font-family="Consolas, 'Courier New', monospace" font-size="12" text-anchor="middle" fill="#18706b" dominant-baseline="central">setHydrated(true)</text>
+<line x1="204" y1="442" x2="246" y2="442" stroke="#8a9099" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+<rect x="250" y="414" width="170" height="56" rx="8" fill="#e8f0fe" stroke="#b8d0f0" stroke-width="0.5"/>
+<text x="335" y="434" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="500" text-anchor="middle" fill="#2b5cbb" dominant-baseline="central">React 更新状态</text>
+<text x="335" y="454" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" text-anchor="middle" fill="#2b5cbb" dominant-baseline="central">标记组件需重渲染</text>
+<line x1="424" y1="442" x2="466" y2="442" stroke="#8a9099" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+<rect x="470" y="414" width="170" height="56" rx="8" fill="#e8f0fe" stroke="#b8d0f0" stroke-width="0.5"/>
+<text x="555" y="434" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="500" text-anchor="middle" fill="#2b5cbb" dominant-baseline="central">重新执行组件</text>
+<text x="555" y="454" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" text-anchor="middle" fill="#2b5cbb" dominant-baseline="central">useState 返回新值</text>
+<path d="M555 470 L555 500 L120 500 L120 470" fill="none" stroke="#8a9099" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+<rect x="196" y="484" width="290" height="32" rx="8" fill="#f7f8fa" stroke="#e2e5ea" stroke-width="0.5"/>
+<text x="341" y="500" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" text-anchor="middle" fill="#1f2329" dominant-baseline="central">新快照 hydrated = true → 界面刷新</text>
+<text x="40" y="548" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" fill="#646a73" dominant-baseline="central">关键：false 只在首次渲染使用；之后每次返回的是 React 内部存的最新值</text>
+<text x="40" y="576" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" fill="#646a73" dominant-baseline="central">setHydrated 引用稳定可放依赖数组；也可传函数 setHydrated(v =&gt; !v) 基于旧值更新</text>
+<text x="40" y="604" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" fill="#646a73" dominant-baseline="central">本项目：mount 后调用 setHydrated(true)，表示客户端已就绪，结束首屏 hydrate 等待态</text>
+</svg>
