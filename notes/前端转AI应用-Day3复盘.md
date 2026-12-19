@@ -75,7 +75,51 @@ data: [DONE]
 
 ---
 
-## 五、代码量对比（封装价值量化）
+## 五、完整对话逻辑流程（一次往返、两次转换）
+
+> 一条消息走一次往返、两次转换：去程把界面消息转成模型消息，回程把模型原生流转成界面事件流。
+
+![新版对话链路图](./Day3-新版对话链路图.svg)
+
+蓝色节点是浏览器端，青色节点是服务端。逐段拆解如下。
+
+### 去程：消息上行（浏览器 → 服务端）
+
+**第 1 步 · `sendMessage({ text })`**（`page.tsx`）
+调用后发生两件事，即**乐观更新**：`useChat` 立即把用户消息加进 `messages`，同时插入一条内容为空的 assistant 消息占位，界面马上显示输入——不等服务端响应。随后 `status` 从 `ready` 变为 `submitted`。这里不再有 `handleSubmit` 与内部 input 管理，输入框由组件自己的 `useState` 持有。
+
+**第 2 步 · 转换① `convertToModelMessages`**（`route.ts`）
+请求体传的是 `UIMessage[]`，正文在 `parts[]` 结构化数组里（`text`/`reasoning`/`file`/工具调用）。模型只认简单的 `role + content`，这一步把 parts 拍平成模型能理解的格式。**即便只用纯文本也必须走这道转换**——它为多模态与工具调用服务，SDK 为通用性保留这层抽象。
+
+**第 3 步 · `streamText`**
+用 `createOpenAICompatible` 连 DeepSeek 兼容端点发起流请求，拿到**厂商原生 SSE**：`data: {"choices":[{"delta":{"content":"SS"}}]}`。
+
+### 回程：流下行（服务端 → 浏览器）
+
+**第 4 步 · 转换② `toUIMessageStream` + `createUIMessageStreamResponse`**
+全链路最关键一环。`toUIMessageStream` 把厂商原生 SSE **归一化**成 SDK 事件协议（start / text-start / text-delta / text-end / finish），`createUIMessageStreamResponse` 再包装成 HTTP 响应返回。这正是 Day2 手写版最耗时的部分（分帧、去前缀、JSON.parse、`[DONE]` 判断、UTF-8 解码），SDK 整体封装掉——这是"封装价值"的真正落点，而非单纯少写几行。
+
+**第 5 步 · `useChat` 消费 + React 上屏**
+浏览器端 transport 解析事件流，把每个 `text-delta` 的 `delta` 追加到占位的 assistant 消息 `parts` 里，触发 React 重渲染。对应 `page.tsx`：遍历 `m.parts`，取 `part.type === 'text'` 的 `part.text`。
+
+### 贯穿全程的状态机
+
+`status` 取代旧的布尔 `isLoading`，区分了"已发出但未收到首字节"与"正在接收"：
+
+| 状态 | 含义 | 界面表现 |
+|---|---|---|
+| `ready` | 空闲 | 显示发送按钮 |
+| `submitted` | 请求已发出，等首字节 | 禁用输入，显示停止按钮 |
+| `streaming` | 正在接收增量 | 光标闪烁，文字滚动增长 |
+| `error` | 请求失败 | 显示错误 + 重试按钮 |
+
+`stop()` 中止 transport 请求链路，对应 Day2 手写版的 `AbortController`。
+
+**关键认知**：五步里有两次格式转换，方向相反、互不对称——去程是「结构化 UI 消息 → 扁平模型消息」，回程是「厂商原生流 → SDK 标准事件流」。理解这两次转换就理解了新版对话逻辑的全部，其余都是 SDK 封装的管道。
+
+---
+
+## 六、代码量对比（封装价值量化）
 
 | 版本 | 核心文件 | 行数 |
 |---|---|---|
@@ -87,7 +131,7 @@ data: [DONE]
 
 ---
 
-## 六、验证结果
+## 七、验证结果
 
 - `npm run build`：Turbopack 编译通过，TypeScript 通过，路由 `ƒ /api/chat` 动态渲染。
 - `GET /`：200，页面含「Day3 AI SDK 版」标识。
@@ -96,7 +140,7 @@ data: [DONE]
 
 ---
 
-## 七、下一步（Day 4 预告）
+## 八、下一步（Day 4 预告）
 
 - 密钥安全、错误态、超时/限流处理（Day2/Day3 已提前做了一部分中止与错误态）
 - 会话持久化（localStorage + `initialMessages`）、Markdown 渲染（`react-markdown`）留到 Day 5
