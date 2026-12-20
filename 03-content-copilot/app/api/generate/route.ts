@@ -1,6 +1,11 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { generateText, Output } from 'ai'
-import { formSchema, SYSTEM_PROMPT } from './schema'
+
+import { normalizeGeneratedForm, SYSTEM_PROMPT, formSchema } from './schema'
+import { newId, saveForm } from '@/lib/store'
+import type { FormDefinition } from '@/lib/form-contract'
+
+export const runtime = 'nodejs'
 
 /** 与 W2 Day1 同款 provider：OpenAI 兼容协议，密钥只在服务端。 */
 const deepseek = createOpenAICompatible({
@@ -30,8 +35,17 @@ export async function POST(req: Request) {
       maxOutputTokens: 1024,
     })
 
+    // AI 产物 -> 可持久化定义：规范化 key、剔除脏字段，此处是进入通用链路的边界。
+    const definition: FormDefinition = {
+      ...normalizeGeneratedForm(result.output),
+      id: newId('form'),
+      createdAt: new Date().toISOString(),
+    }
+    await saveForm(definition)
+
     return Response.json({
-      form: result.output,
+      formId: definition.id,
+      form: definition,
       usage: result.usage,
       warnings: result.warnings,
     })

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 360" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <text x="40" y="28" font-size="14" font-weight="600" fill="#1f2329">W2 Day3 · 通用提交闭环落地链路</text>
+  <text x="40" y="48" font-size="12" fill="#8f959e">生成侧写入定义，运行侧只读定义；新增表单只是多一条数据</text>
+
+  <text x="40" y="76" font-size="12" fill="#646a73">生成侧 · 一次性</text>
+  <rect x="40" y="88" width="120" height="48" rx="8" fill="#e8f0ff" stroke="#3370ff" stroke-width="0.5"/>
+  <text x="100" y="108" text-anchor="middle" font-size="12" font-weight="500" fill="#2455c7">一句话需求</text>
+  <text x="100" y="126" text-anchor="middle" font-size="10" fill="#2455c7">用户在页面输入</text>
+  <rect x="185" y="88" width="155" height="48" rx="8" fill="#e8f0ff" stroke="#3370ff" stroke-width="0.5"/>
+  <text x="262" y="108" text-anchor="middle" font-size="12" font-weight="500" fill="#2455c7">POST /api/generate</text>
+  <text x="262" y="126" text-anchor="middle" font-size="10" fill="#2455c7">AI + normalize key</text>
+  <rect x="365" y="88" width="145" height="48" rx="8" fill="#e8f0ff" stroke="#3370ff" stroke-width="0.5"/>
+  <text x="437" y="108" text-anchor="middle" font-size="12" font-weight="500" fill="#2455c7">data/forms.json</text>
+  <text x="437" y="126" text-anchor="middle" font-size="10" fill="#2455c7">定义 + formId</text>
+  <rect x="535" y="88" width="105" height="48" rx="8" fill="#e8f0ff" stroke="#3370ff" stroke-width="0.5"/>
+  <text x="587" y="108" text-anchor="middle" font-size="12" font-weight="500" fill="#2455c7">GET /forms/:id</text>
+  <text x="587" y="126" text-anchor="middle" font-size="10" fill="#2455c7">刷新可重新取回</text>
+  <line x1="160" y1="112" x2="185" y2="112" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="340" y1="112" x2="365" y2="112" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="510" y1="112" x2="535" y2="112" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="154" width="600" height="24" rx="6" fill="#f2f3f5" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="340" y="170" text-anchor="middle" font-size="11" fill="#1f2329">formId 是复用钥匙：渲染器与校验器读同一份定义，服务端代码不随表单数量增长</text>
+
+  <text x="40" y="202" font-size="12" fill="#646a73">运行侧 · 所有表单共用</text>
+  <rect x="40" y="214" width="145" height="50" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.5"/>
+  <text x="112" y="234" text-anchor="middle" font-size="12" font-weight="500" fill="#007a54">前端渲染器</text>
+  <text x="112" y="252" text-anchor="middle" font-size="10" fill="#007a54">按 field.key 收集值</text>
+  <rect x="210" y="214" width="190" height="50" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.5"/>
+  <text x="305" y="234" text-anchor="middle" font-size="12" font-weight="500" fill="#007a54">通用提交端点（唯一）</text>
+  <text x="305" y="252" text-anchor="middle" font-size="10" fill="#007a54">POST /api/forms/:id/submissions</text>
+  <rect x="425" y="214" width="115" height="50" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.5"/>
+  <text x="482" y="234" text-anchor="middle" font-size="12" font-weight="500" fill="#007a54">动态校验</text>
+  <text x="482" y="252" text-anchor="middle" font-size="10" fill="#007a54">strict + 中文错误</text>
+  <rect x="565" y="214" width="75" height="50" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.5"/>
+  <text x="602" y="234" text-anchor="middle" font-size="12" font-weight="500" fill="#007a54">落库</text>
+  <text x="602" y="252" text-anchor="middle" font-size="10" fill="#007a54">submissions</text>
+  <line x1="185" y1="239" x2="210" y2="239" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="400" y1="239" x2="425" y2="239" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="540" y1="239" x2="565" y2="239" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <text x="40" y="292" font-size="12" fill="#646a73">服务端四道校验闸门 · 失败返回 400 + 字段级中文 details</text>
+  <rect x="40" y="304" width="140" height="34" rx="6" fill="#fff1f0" stroke="#d93026" stroke-width="0.5"/>
+  <text x="110" y="325" text-anchor="middle" font-size="11" fill="#b42a20">必填空</text>
+  <rect x="192" y="304" width="140" height="34" rx="6" fill="#fff1f0" stroke="#d93026" stroke-width="0.5"/>
+  <text x="262" y="325" text-anchor="middle" font-size="11" fill="#b42a20">email 格式</text>
+  <rect x="344" y="304" width="140" height="34" rx="6" fill="#fff1f0" stroke="#d93026" stroke-width="0.5"/>
+  <text x="414" y="325" text-anchor="middle" font-size="11" fill="#b42a20">select 越界</text>
+  <rect x="496" y="304" width="144" height="34" rx="6" fill="#fff1f0" stroke="#d93026" stroke-width="0.5"/>
+  <text x="568" y="325" text-anchor="middle" font-size="11" fill="#b42a20">未定义字段 strict</text>
+</svg>

@@ -45,3 +45,15 @@ details { margin-top: 16px; }
 summary { cursor: pointer; font-size: 13px; color: #3370ff; }
 pre { background: #f7f8fa; padding: 12px; border-radius: 6px; overflow: auto; font-size: 12px; }
 .empty { color: #8f959e; text-align: center; padding: 40px 0; font-size: 14px; }
+.form-id { font-size: 12px; color: #8f959e; margin-bottom: 16px; }
+.form-id code, .receipt code, .data-table code { background: #f2f3f5; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+.field-key { color: #8f959e; font-weight: 400; font-size: 11px; margin-left: 6px; }
+.receipt { margin-top: 12px; padding: 10px 12px; background: #e8ffea; color: #1a7f37; border-radius: 6px; font-size: 13px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; }
+.small-btn { height: 32px; padding: 0 14px; align-self: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table th, .data-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e5e6eb; vertical-align: top; }
+.data-table th { color: #646a73; font-weight: 500; background: #f7f8fa; }
+.lookup-row { display: flex; gap: 12px; }
+.lookup-row input { flex: 1; padding: 8px 12px; border: 1px solid #dcdfe6; border-radius: 8px; font-size: 14px; font-family: inherit; outline: none; }
+.lookup-row input:focus { border-color: #3370ff; }

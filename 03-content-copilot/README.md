@@ -5,10 +5,24 @@
 - **验收标准**：模型输出 JSON 并能渲染成表单，贴合建站 SaaS 业务场景
 - **技术栈**：Next.js 16 + Vercel AI SDK v7 + Zod 4 + DeepSeek（OpenAI 兼容）
 
-## 当前状态（W2 Day2）
+## 当前状态（W2 Day3）
 
-最小闭环已跑通：自然语言描述 → AI 输出结构化 JSON → Zod 本地校验 → 前端渲染成可交互表单。
-生产构建零警告，真实 API 调用返回结构完全符合 schema。
+通用提交闭环已落地：自然语言 → AI 生成表单定义 → 入库拿 `formId` → 前端渲染 → 通用提交端点动态校验 → 落库 → 数据面板。
+生产构建零警告，12 项端到端检查全绿（含必填空 / email 格式 / select 越界 / strict 未定义字段四类拦截、多表单隔离）。
+
+方案与设计取舍见 `docs/通用提交闭环设计.md`，复盘见 `../notes/前端转AI应用-W2Day3复盘.md`。
+
+## 接口
+
+| 方法 | 路径 | 职责 |
+|---|---|---|
+| POST | `/api/generate` | 生成表单定义并入库，返回 `formId` |
+| GET | `/api/forms` | 表单定义列表 |
+| GET | `/api/forms/:id` | 单个表单定义（刷新后重新渲染） |
+| POST | `/api/forms/:id/submissions` | 通用提交端点：动态校验 + 落库 |
+| GET | `/api/forms/:id/submissions` | 某表单的提交记录 |
+
+存储层收敛在 `lib/store.ts`，数据写入 `data/`（已 gitignore）；写入串行化 + 原子替换。
 
 ## 运行
 
@@ -49,6 +63,9 @@ DeepSeek 走 `@ai-sdk/openai-compatible` 的 **JSON mode**（`supportsStructured
 
 ## 目录
 
-- `app/api/generate/schema.ts` — Zod schema（唯一契约）+ `z.infer` 类型 + 钉死结构的 system prompt
-- `app/api/generate/route.ts` — `generateText + Output.object` 服务端调用，错误统一兜底
-- `app/page.tsx` — 输入需求 + 把 JSON 渲染成真实可交互表单（AI 生成 UI 落点）
+- `lib/form-contract.ts` — 共用契约：生成 schema、持久化 schema、key 规范化、动态提交校验
+- `lib/store.ts` — 本地 JSON 存储层（队列串行化、原子写、ID 生成）
+- `app/api/generate/schema.ts` — 历史路径的再导出，契约本体已迁到 `lib/form-contract.ts`
+- `app/api/generate/route.ts` — `generateText + Output.object` 服务端调用，生成后入库
+- `app/api/forms/**` — 定义查询与通用提交端点
+- `app/page.tsx` — 生成、渲染、提交、回执、数据面板、按 formId 重新加载
