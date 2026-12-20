@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="560" viewBox="0 0 920 560" font-family="-apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7f9fc"/>
+      <stop offset="1" stop-color="#eef2f8"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#5b6b82"/>
+    </marker>
+  </defs>
+  <rect width="920" height="560" fill="url(#bg)"/>
+
+  <!-- Title -->
+  <text x="460" y="40" text-anchor="middle" font-size="22" font-weight="700" fill="#1f2d3d">模型可配置化：三层结构与寻址链路</text>
+  <text x="460" y="64" text-anchor="middle" font-size="13" fill="#6b7a90">换模型只改一行配置 —— provider 管「怎么连」，registry 管「怎么找」，配置管「用哪个」</text>
+
+  <!-- Layer 1: config -->
+  <rect x="40" y="96" width="840" height="86" rx="12" fill="#ffffff" stroke="#d6deea" stroke-width="1.5"/>
+  <rect x="40" y="96" width="150" height="86" rx="12" fill="#e8eef7"/>
+  <text x="115" y="130" text-anchor="middle" font-size="15" font-weight="700" fill="#2c4a73">① 配置层</text>
+  <text x="115" y="152" text-anchor="middle" font-size="12" fill="#5c7396">环境变量</text>
+  <text x="215" y="126" font-size="14" fill="#243244">.env.local</text>
+  <text x="215" y="150" font-size="14" font-family="monospace" fill="#b0234a">AI_MODEL = deepseek:reasoner</text>
+  <text x="215" y="172" font-size="12" fill="#7b889c">currentModelId() 白名单校验 · 拼错即中文报错</text>
+
+  <!-- arrow down -->
+  <line x1="460" y1="182" x2="460" y2="214" stroke="#5b6b82" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Layer 2: registry -->
+  <rect x="40" y="218" width="840" height="120" rx="12" fill="#ffffff" stroke="#d6deea" stroke-width="1.5"/>
+  <rect x="40" y="218" width="150" height="120" rx="12" fill="#eef6ef"/>
+  <text x="115" y="258" text-anchor="middle" font-size="15" font-weight="700" fill="#2f6b3a">② Registry 层</text>
+  <text x="115" y="280" text-anchor="middle" font-size="12" fill="#4f8558">按名字寻址</text>
+  <text x="215" y="244" font-size="14" font-family="monospace" fill="#243244">createProviderRegistry({ deepseek })</text>
+  <text x="215" y="268" font-size="14" font-family="monospace" fill="#243244">registry.languageModel('deepseek:deepseek-chat')</text>
+  <text x="215" y="294" font-size="12" fill="#7b889c">默认分隔符 : · 类型层面只接受已注册 provider 名（拼错编译期报错）</text>
+  <text x="215" y="316" font-size="12" fill="#7b889c">experimental_ 前缀为旧别名，已废弃</text>
+
+  <!-- arrow down -->
+  <line x1="460" y1="338" x2="460" y2="370" stroke="#5b6b82" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Layer 3: provider -->
+  <rect x="40" y="374" width="840" height="96" rx="12" fill="#ffffff" stroke="#d6deea" stroke-width="1.5"/>
+  <rect x="40" y="374" width="150" height="96" rx="12" fill="#fdf1e8"/>
+  <text x="115" y="410" text-anchor="middle" font-size="15" font-weight="700" fill="#a35a1c">③ Provider 层</text>
+  <text x="115" y="432" text-anchor="middle" font-size="12" fill="#b07440">管连接</text>
+  <text x="215" y="404" font-size="14" font-family="monospace" fill="#243244">createOpenAICompatible({ name, baseURL, apiKey })</text>
+  <text x="215" y="428" font-size="12" fill="#7b889c">OpenAI 兼容端点 · 换通义/智谱/Moonshot 同一套写法</text>
+  <text x="215" y="450" font-size="12" fill="#7b889c">密钥只在此处，服务端持有；加一家模型商 = 注册表加一行</text>
+
+  <!-- Bottom note: boundary of error handling -->
+  <rect x="40" y="492" width="840" height="52" rx="10" fill="#fff4f4" stroke="#e8b4b4" stroke-width="1.5"/>
+  <text x="60" y="515" font-size="13" font-weight="700" fill="#a33030">踩坑边界：</text>
+  <text x="140" y="515" font-size="13" fill="#8a3a3a">getModel() 在流创建之前抛错 → toUIMessageStream 的 onError 抓不到 → 空流无提示</text>
+  <text x="60" y="535" font-size="12" fill="#8a3a3a">修复：POST 入口 try/catch 配置错误 → Response.json({error}, 500) → 前端 error 态</text>
+</svg>

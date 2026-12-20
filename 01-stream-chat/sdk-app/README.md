@@ -65,8 +65,11 @@ npm run start      # 生产模式运行
 | 变量名 | 说明 | 是否必填 |
 |---|---|---|
 | `DEEPSEEK_API_KEY` | DeepSeek API 密钥，`sk-` 开头 | 必填 |
+| `AI_MODEL` | 当前模型，格式 `provider:model`。可选 `deepseek:deepseek-chat`（默认）/ `deepseek:deepseek-reasoner` | 选填，默认 `deepseek:deepseek-chat` |
 
-> `.env.local` 已加入 `.gitignore`，不会进仓库。密钥只在服务端 `route.ts` 通过 `process.env` 读取，前端 bundle 中搜不到。
+> **换模型只改一行**：改 `.env.local` 的 `AI_MODEL` 后重启即可，无需改代码或重新构建。模型注册表在 `app/api/chat/models.ts`，`GET /api/chat` 可查看当前生效模型，页面 header 也会显示。
+
+> `.env.local` 已加入 `.gitignore`，不会进仓库。密钥只在服务端通过 `process.env` 读取，前端 bundle 中搜不到。
 
 ---
 
@@ -115,7 +118,7 @@ W1 Day6 自测清单 6 项全绿，生产构建零警告：
 
 **推荐平台**：EdgeOne Pages（国内直连快、平台域名免备案）；备选 Vercel。
 
-**部署关键**：本仓库是多项目结构，部署时 Root Directory 必须设为 `01-stream-chat/sdk-app`，环境变量配置 `DEEPSEEK_API_KEY`。
+**部署关键**：本仓库是多项目结构，部署时 Root Directory 必须设为 `01-stream-chat/sdk-app`，环境变量配置 `DEEPSEEK_API_KEY`（`AI_MODEL` 选填，不配则用默认 `deepseek:deepseek-chat`）。注意环境变量修改只对新部署生效。
 
 完整部署步骤（含 EdgeOne Pages 与 Vercel 双路径、线上自测清单、常见坑）见 `notes/前端转AI应用-Day6-部署SOP与自测报告.md` 第三节。
 

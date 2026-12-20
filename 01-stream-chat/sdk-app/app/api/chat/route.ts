@@ -1,4 +1,3 @@
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import {
   APICallError,
   convertToModelMessages,
@@ -7,15 +6,7 @@ import {
   toUIMessageStream,
   type UIMessage,
 } from 'ai'
-
-// DeepSeek 提供 OpenAI 兼容端点，用 openai-compatible provider 接入。
-// includeUsage: true 让流式响应携带 token 用量。
-const deepseek = createOpenAICompatible({
-  name: 'deepseek',
-  baseURL: 'https://api.deepseek.com',
-  apiKey: process.env.DEEPSEEK_API_KEY,
-  includeUsage: true,
-})
+import { currentModelId, getModel } from './models'
 
 const MAX_MESSAGES = 50
 const MAX_CHARS = 8000
@@ -79,8 +70,19 @@ export async function POST(req: Request) {
     return Response.json({ error: `单条消息不能超过 ${MAX_CHARS} 字` }, { status: 400 })
   }
 
+  // 配置错误发生在流创建之前，toUIMessageStream 的 onError 捕获不到，
+  // 必须在入口同步拦截，否则前端拿到空流、无任何提示。
+  let model: ReturnType<typeof getModel>
+  try {
+    model = getModel()
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '模型配置错误'
+    return Response.json({ error: message }, { status: 500 })
+  }
+
   const result = streamText({
-    model: deepseek('deepseek-chat'),
+    // 模型从注册表按 AI_MODEL 配置解析，换模型只改 .env.local 一行
+    model,
     // UIMessage（带 parts，给界面用）→ ModelMessage（给模型用）
     messages: await convertToModelMessages(messages),
     // 中止信号贯通：浏览器 stop() → req.signal → provider 断流
@@ -98,4 +100,12 @@ export async function POST(req: Request) {
       onError: (error) => toFriendlyError(error, req.signal.aborted),
     }),
   })
+}
+
+/**
+ * 暴露当前模型配置，供前端展示与自测断言。
+ * 只读返回值，不含任何密钥信息。
+ */
+export async function GET() {
+  return Response.json({ model: currentModelId() })
 }

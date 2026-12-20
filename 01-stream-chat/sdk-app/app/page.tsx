@@ -8,6 +8,7 @@ export default function Page() {
   // v5+ 起 hook 不再管理输入状态，输入框由组件自己持有
   const [input, setInput] = useState('')
   const [stopped, setStopped] = useState(false)
+  const [model, setModel] = useState('加载中…')
   const { messages, sendMessage, status, stop, error, regenerate, hydrated, clearChat } =
     usePersistentChat()
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -17,6 +18,14 @@ export default function Page() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  // 读取服务端当前模型配置，验证「换模型只改一行配置」肉眼可见
+  useEffect(() => {
+    fetch('/api/chat')
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((data: { model: string }) => setModel(data.model))
+      .catch(() => setModel('未知'))
+  }, [])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -32,7 +41,7 @@ export default function Page() {
       <header className="header">
         <h1>流式 AI 对话助手</h1>
         <div className="header-actions">
-          <span className="tag">W1 · Day5 持久化版</span>
+          <span className="tag" title="服务端当前使用的模型，由 AI_MODEL 配置">模型：{model}</span>
           <button type="button" className="clear" onClick={clearChat} title="清空历史并重新开始">
             清空
           </button>
