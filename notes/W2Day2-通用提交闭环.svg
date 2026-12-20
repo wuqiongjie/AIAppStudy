@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 350" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <text x="40" y="30" font-size="14" font-weight="600" fill="#1f2329">Schema 驱动的通用表单链路</text>
+  <text x="40" y="50" font-size="12" fill="#8f959e">AI 生成时只多一条表单定义，前后端代码零改动</text>
+
+  <text x="40" y="78" font-size="12" fill="#646a73">生成侧 · 只做一次</text>
+  <rect x="40" y="95" width="150" height="50" rx="8" fill="#e8f0ff" stroke="#3370ff" stroke-width="0.5"/>
+  <text x="115" y="114" text-anchor="middle" font-size="13" font-weight="500" fill="#2455c7">一句话需求</text>
+  <text x="115" y="132" text-anchor="middle" font-size="11" fill="#2455c7">企业用户描述</text>
+  <rect x="235" y="95" width="170" height="50" rx="8" fill="#e8f0ff" stroke="#3370ff" stroke-width="0.5"/>
+  <text x="320" y="114" text-anchor="middle" font-size="13" font-weight="500" fill="#2455c7">AI 生成 schema</text>
+  <text x="320" y="132" text-anchor="middle" font-size="11" fill="#2455c7">字段定义 JSON</text>
+  <rect x="450" y="95" width="190" height="50" rx="8" fill="#e8f0ff" stroke="#3370ff" stroke-width="0.5"/>
+  <text x="545" y="114" text-anchor="middle" font-size="13" font-weight="500" fill="#2455c7">表单定义入库</text>
+  <text x="545" y="132" text-anchor="middle" font-size="11" fill="#2455c7">得到 formId</text>
+  <line x1="190" y1="120" x2="235" y2="120" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="405" y1="120" x2="450" y2="120" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="180" y="158" width="320" height="22" rx="6" fill="#f2f3f5" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="340" y="173" text-anchor="middle" font-size="11" fill="#1f2329">同一份 schema 驱动渲染与校验，无需为表单写代码</text>
+
+  <text x="40" y="188" font-size="12" fill="#646a73">运行侧 · 通用代码，所有表单共用</text>
+  <rect x="40" y="200" width="125" height="50" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.5"/>
+  <text x="102" y="219" text-anchor="middle" font-size="13" font-weight="500" fill="#007a54">前端渲染</text>
+  <text x="102" y="237" text-anchor="middle" font-size="11" fill="#007a54">按 schema 画字段</text>
+  <rect x="200" y="200" width="145" height="50" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.5"/>
+  <text x="272" y="219" text-anchor="middle" font-size="13" font-weight="500" fill="#007a54">统一提交端点</text>
+  <text x="272" y="237" text-anchor="middle" font-size="11" fill="#007a54">POST /forms/:id</text>
+  <rect x="380" y="200" width="125" height="50" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.5"/>
+  <text x="442" y="219" text-anchor="middle" font-size="13" font-weight="500" fill="#007a54">动态校验</text>
+  <text x="442" y="237" text-anchor="middle" font-size="11" fill="#007a54">按同一 schema</text>
+  <rect x="540" y="200" width="100" height="50" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.5"/>
+  <text x="590" y="219" text-anchor="middle" font-size="13" font-weight="500" fill="#007a54">数据存储</text>
+  <text x="590" y="237" text-anchor="middle" font-size="11" fill="#007a54">JSON</text>
+  <line x1="165" y1="225" x2="200" y2="225" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="345" y1="225" x2="380" y2="225" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="505" y1="225" x2="540" y2="225" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <text x="40" y="278" font-size="12" fill="#646a73">提交后动作 · 按配置触发，无需改代码</text>
+  <rect x="40" y="290" width="600" height="42" rx="8" fill="#f7f8fa" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="340" y="316" text-anchor="middle" font-size="12" fill="#1f2329">邮件通知 / 企业微信 / Webhook / 数据管理后台</text>
+</svg>
