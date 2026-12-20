@@ -2,6 +2,7 @@
 
 > 整理日期：2026-12-19。以项目里的 `const [hydrated, setHydrated] = useState(false)` 为例拆解。
 > 定位：语法层面的入门笔记。项目中 Hooks 的进阶用法（函数式更新、useRef、useCallback）见 `AI知识点-项目React用法梳理.md`。
+> 姊妹篇：TypeScript 类型层语法（`as const`、`typeof`、`ReturnType`、断言与收窄）见 `AI知识点-TS类型语法与断言.md`。
 
 ---
 
@@ -87,3 +88,4 @@ setHydrated(v => !v)
 
 - 项目实现：`01-stream-chat/sdk-app/app/usePersistentChat.ts`（`hydrated` 的真实用法）
 - 进阶梳理：`notes/AI知识点-项目React用法梳理.md`
+- TS 类型语法：`notes/AI知识点-TS类型语法与断言.md`（姊妹篇，类型层语法速查）

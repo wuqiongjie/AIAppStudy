@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="600" viewBox="0 0 920 600" font-family="-apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#5b6b82"/>
+    </marker>
+  </defs>
+  <rect width="920" height="600" fill="#f7f9fc"/>
+
+  <text x="460" y="40" text-anchor="middle" font-size="22" font-weight="700" fill="#1f2d3d">TS 类型语法体系：造类型 vs 用类型</text>
+  <text x="460" y="64" text-anchor="middle" font-size="13" fill="#6b7a90">核心铁律：类型层语法只改变编译器视角，不产生运行时代码</text>
+
+  <!-- Left column: 造类型 -->
+  <rect x="40" y="92" width="400" height="390" rx="14" fill="#ffffff" stroke="#c8d6e8" stroke-width="1.5"/>
+  <rect x="40" y="92" width="400" height="50" rx="14" fill="#e8eef7"/>
+  <rect x="40" y="118" width="400" height="24" fill="#e8eef7"/>
+  <text x="240" y="124" text-anchor="middle" font-size="16" font-weight="700" fill="#2c4a73">造类型 · 从值推导</text>
+
+  <text x="62" y="172" font-size="13" font-weight="700" fill="#2c4a73">typeof</text>
+  <text x="62" y="192" font-size="12" fill="#6b7a90">类型查询：值 → 类型（与运行时 typeof 区别）</text>
+
+  <text x="62" y="222" font-size="13" font-weight="700" fill="#2c4a73">ReturnType&lt;T&gt;</text>
+  <text x="62" y="242" font-size="12" fill="#6b7a90">提取函数返回类型（条件类型 + infer）</text>
+
+  <text x="62" y="272" font-size="13" font-weight="700" fill="#2c4a73">as const</text>
+  <text x="62" y="292" font-size="12" fill="#6b7a90">数组 → 只读元组，元素变字面量类型</text>
+
+  <text x="62" y="322" font-size="13" font-weight="700" fill="#2c4a73">T[number]</text>
+  <text x="62" y="342" font-size="12" fill="#6b7a90">索引访问：取出元素类型联合</text>
+
+  <!-- chain box -->
+  <rect x="62" y="362" width="356" height="100" rx="10" fill="#f0f5fb" stroke="#b8cbe2" stroke-width="1"/>
+  <text x="76" y="384" font-size="12" font-weight="700" fill="#2c4a73">ModelId 推导链（今天的核心）</text>
+  <text x="76" y="406" font-size="11" font-family="monospace" fill="#243244">[...] as const → typeof → [number]</text>
+  <text x="76" y="428" font-size="11" font-family="monospace" fill="#243244">= '…chat' | '…reasoner'</text>
+  <text x="76" y="450" font-size="11" fill="#6b7a90">新增模型只改数组一行，类型自动扩展</text>
+
+  <!-- Right column: 用类型 -->
+  <rect x="480" y="92" width="400" height="390" rx="14" fill="#ffffff" stroke="#e3d0b8" stroke-width="1.5"/>
+  <rect x="480" y="92" width="400" height="50" rx="14" fill="#fdf1e8"/>
+  <rect x="480" y="118" width="400" height="24" fill="#fdf1e8"/>
+  <text x="680" y="124" text-anchor="middle" font-size="16" font-weight="700" fill="#a35a1c">用类型 · 建立边界</text>
+
+  <text x="502" y="172" font-size="13" font-weight="700" fill="#a35a1c">as（断言）</text>
+  <text x="502" y="192" font-size="12" fill="#8a6a4c">不转换值，只改编译器视角，无运行时检查</text>
+
+  <rect x="502" y="204" width="356" height="56" rx="8" fill="#fff7f0" stroke="#ecd0b4" stroke-width="1"/>
+  <text x="514" y="224" font-size="11" font-family="monospace" fill="#8a5a2c">as readonly string[]  →  放宽</text>
+  <text x="514" y="246" font-size="11" font-family="monospace" fill="#8a5a2c">as ModelId           →  收窄</text>
+
+  <text x="502" y="288" font-size="13" font-weight="700" fill="#a35a1c">unknown</text>
+  <text x="502" y="308" font-size="12" fill="#8a6a4c">不可信值标记，使用前必须收窄（强于 any）</text>
+
+  <text x="502" y="338" font-size="13" font-weight="700" fill="#a35a1c">instanceof / 类型谓词</text>
+  <text x="502" y="358" font-size="12" fill="#8a6a4c">有运行时检查的收窄；part is T 让 filter 后类型精确</text>
+
+  <text x="502" y="388" font-size="13" font-weight="700" fill="#a35a1c">?? 空值合并</text>
+  <text x="502" y="408" font-size="12" fill="#8a6a4c">仅 null/undefined 取右侧，区别于 ||（'' 会保留）</text>
+
+  <text x="502" y="438" font-size="13" font-weight="700" fill="#a35a1c">type 导入修饰符</text>
+  <text x="502" y="458" font-size="12" fill="#8a6a4c">纯类型导入，编译擦除；verbatimModuleSyntax 下必需</text>
+
+  <!-- bottom takeaway -->
+  <rect x="40" y="502" width="840" height="72" rx="12" fill="#eef6ef" stroke="#a8c8ac" stroke-width="1.5"/>
+  <text x="60" y="526" font-size="13" font-weight="700" fill="#2f6b3a">肌肉记忆两条：</text>
+  <text x="60" y="548" font-size="12" fill="#3d6b43">① as const + [number] 造联合类型 —— 配置白名单高频套路</text>
+  <text x="60" y="566" font-size="12" fill="#3d6b43">② as 断言不做事，只改视角 —— 记住「校验前放宽、校验后收窄」方向</text>
+</svg>
