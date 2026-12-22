@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePersistentChat } from './usePersistentChat'
 import MarkdownOrText from './MarkdownOrText'
+import ReasoningFold from './ReasoningFold'
+import { reasoningOf, textOf } from './messageParts'
 
 export default function Page() {
   // v5+ 起 hook 不再管理输入状态，输入框由组件自己持有
@@ -60,15 +62,18 @@ export default function Page() {
           </div>
         ) : (
           messages.map((m, idx) => {
-            const text = m.parts
-              .filter((part) => part.type === 'text')
-              .map((part) => (part.type === 'text' ? part.text : ''))
-              .join('')
+            const text = textOf(m)
+            // 推理增量单独取，与回答正文分离；普通模型无 reasoning part，返回空不影响原行为。
+            const reasoning = m.role === 'assistant' ? reasoningOf(m) : { text: '', streaming: false }
             // 正在生成的最后一条 assistant 消息：流式期间按纯文本显示，避免半截 Markdown 语法导致布局跳动
             const isStreaming =
               m.role === 'assistant' && isBusy && idx === messages.length - 1
             return (
               <div key={m.id} className={`message ${m.role}`}>
+                <div className="message-stack">
+                {reasoning.text && (
+                  <ReasoningFold text={reasoning.text} streaming={reasoning.streaming} />
+                )}
                 <div className="bubble">
                   {isStreaming ? (
                     <span className="plain-text">
@@ -80,6 +85,7 @@ export default function Page() {
                   ) : (
                     <span className="plain-text">{text}</span>
                   )}
+                </div>
                 </div>
               </div>
             )

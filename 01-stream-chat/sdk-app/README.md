@@ -25,7 +25,8 @@
 2. **会话持久化**：localStorage 存 `messages`，刷新不丢；只在生成结束回 `ready` 时落盘一次
 3. **Markdown 渲染**：GFM 表格、删除线、任务列表 + 代码高亮；流式期间按纯文本渲染，结束后按需切 Markdown（AST 判定，避免误渲染纯文本）
 4. **中止生成**：`stop()` 的 AbortSignal 贯通到 provider，真正断开模型连接；已生成部分照常落盘
-5. **安全与健壮**：密钥只在服务端环境变量；错误按 429/401/400/5xx 分类映射中文提示；输入校验（空消息/超长/异常消息量）；30s 超时 + 限流重试
+5. **推理折叠**（W2 Day4 晚间续）：切换到 `deepseek-reasoner` 后，思考过程以 `<details>` 默认折叠展示，与回答正文分离；普通对话模型无推理 part，零影响
+6. **安全与健壮**：密钥只在服务端环境变量；错误按 429/401/400/5xx 分类映射中文提示；输入校验（空消息/超长/异常消息量）；30s 超时 + 限流重试
 
 ---
 
@@ -68,6 +69,8 @@ npm run start      # 生产模式运行
 | `AI_MODEL` | 当前模型，格式 `provider:model`。可选 `deepseek:deepseek-chat`（默认）/ `deepseek:deepseek-reasoner` | 选填，默认 `deepseek:deepseek-chat` |
 
 > **换模型只改一行**：改 `.env.local` 的 `AI_MODEL` 后重启即可，无需改代码或重新构建。模型注册表在 `app/api/chat/models.ts`，`GET /api/chat` 可查看当前生效模型，页面 header 也会显示。
+>
+> **推理模型**：切到 `deepseek:deepseek-reasoner` 后，思考过程与回答会分别作为 `reasoning` / `text` part 到达前端，推理以折叠块展示（摘要显示字数，流式中标「生成中」）。实测 199 个 reasoning-delta + 68 个 text-delta，UTF-8 中文完整；用 `deepseek-chat` 时无推理 part，界面不显示折叠块。详见 `../notes/AI知识点-结构化生成重试与推理折叠.md`。
 
 > `.env.local` 已加入 `.gitignore`，不会进仓库。密钥只在服务端通过 `process.env` 读取，前端 bundle 中搜不到。
 
@@ -81,6 +84,8 @@ sdk-app/
 │   ├── api/chat/route.ts        # 服务端代理：校验、streamText、错误分类、中止信号
 │   ├── page.tsx                 # 主界面：消息列表、输入框、停止按钮、错误态
 │   ├── usePersistentChat.ts     # 持久化 hook：hydrate 读取、落盘、清空
+│   ├── messageParts.ts          # UIMessage parts 解析：正文与推理分离
+│   ├── ReasoningFold.tsx        # 推理过程折叠组件（<details>）
 │   ├── MarkdownMessage.tsx      # Markdown 渲染组件（gfm + 高亮）
 │   ├── hasMarkdown.ts           # AST 判定是否含 Markdown
 │   ├── MarkdownOrText.tsx       # 按判定结果分流渲染

@@ -94,3 +94,6 @@ pre { background: #f7f8fa; padding: 12px; border-radius: 6px; overflow: auto; fo
   border-radius: 6px; display: inline-block; margin-bottom: 16px;
 }
 .stream-preview input { background: #f7f8fa; color: #8f959e; }
+
+/* W2 Day4 晚间续：结构校验重试提示 */
+.retry-badge { color: #b8860b; background: #fff8e6; padding: 4px 10px; border-radius: 6px; display: inline-block; }

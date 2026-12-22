@@ -168,15 +168,60 @@
 
 ---
 
-## 十、明日待办
+## 十、晚间续：结构化重试 + 推理折叠（用户「继续今天的学习」推进遗留两项）
 
-- schema 生成失败自动重试（当前直接报错）
-- reasoner 的 `reasoning-delta` 折叠展示（Day1 遗留）
-- W3 启动项目② PDF 知识库：解析 → 分块 → Embedding
+上午与下午续分别完成模板层/文案与流式输出后，把清单里剩下的两项遗留一次性收掉：项目③的「schema 生成失败自动重试」与项目①的「reasoner 推理折叠展示」。
+
+![W2 Day4 晚间续：重试与推理折叠](./W2Day4晚间续-重试与推理折叠.svg)
+
+### 10.1 重试：补上 SDK 覆盖不到的那一层
+
+查证本机 `ai@7.1.15` 的类型定义得到决定性结论：`maxRetries`（默认 2）只对 provider 层可恢复错误生效（`APICallError.isRetryable`，如 429/5xx/网络抖动）。模型吐出的文本过不了 Zod 校验时抛的是 `NoObjectGeneratedError`，其内部 cause 是 `TypeValidationError` / `JSONParseError` / `NoContentGeneratedError` —— **SDK 不会重试这类错误**，而这恰是 DeepSeek JSON mode 下最常见的失败形态。
+
+因此新增 `lib/structured-retry.ts`，把重试分三类处理，职责与 SDK 内置层严格分离：
+
+| 错误类别 | 判定 | 策略 |
+|---|---|---|
+| 结构输出错误 | `NoObjectGeneratedError` 等 4 类 `isInstance` | 应用层指数退避重试，第 2 次起追加更强结构指令 |
+| provider 可恢复错误 | `APICallError.isRetryable` | 交给 SDK 内置 `maxRetries`，本层不重复重试，避免放大调用次数 |
+| 不可恢复错误 | 400/401/403/404/422、`AbortError` | 立即上抛，不浪费调用 |
+
+三个设计要点：
+
+1. **退避 + 抖动**：`baseDelay * 2^(n-1) + random(50)`，默认 3 次尝试（首次 + 2 次重试）。
+2. **重试提示只在第 2 次起追加**（`withRetryHint`），首次请求不背冗余约束，保持已验证行为。
+3. **可观测**：返回 `attempts` 字段，一次成功为 1，重试后 >1；前端显示「结构校验重试 N 次后成功」。
+
+### 10.2 流式重试：片段已推出，必须先重置预览
+
+流式端点更棘手——结构校验失败发生在流末 `await result.output`，此时 partial 片段已经推送给前端。第 2 次尝试前先发一个 `retry` SSE 事件，前端收到后清空 `StreamPreview` 再接收新一轮片段，避免两轮残片叠加。协议从三类事件扩为四类：`retry` / `partial` / `done` / `error`。片段只预览不入库的纪律不变。
+
+### 10.3 推理折叠：缺口在前端，不在服务端
+
+查证链路：`@ai-sdk/openai-compatible`（`dist/index.js:852`）把 DeepSeek reasoner 的 `delta.reasoning_content` 映射为 `reasoning-delta`，SDK 的 UI runtime 把它聚合成 `{ type:'reasoning', text, state }` part。**服务端 `toUIMessageStream` 已完整处理**，缺口只在 `page.tsx` 只取 `type==='text'` 的 part，把推理增量丢了。
+
+改动：抽出纯函数 `textOf()` / `reasoningOf()` 分离两类 part；新增 `ReasoningFold` 组件用 `<details>` 默认折叠展示推理，摘要实时显示字数与「生成中」。普通模型（deepseek-chat）无 reasoning part，`reasoningOf` 返回空、不渲染折叠块，零回归。
+
+一个查证细节：终端用 `grep/sed` 按字节切 SSE 时中文推理显示成乱码，一度以为是编码 bug；改用 Node `TextDecoder('utf-8')` 正确解析后确认流数据完整、无 U+FFFD——是 shell 工具链按字节处理的显示假象，前端走的解码路径本就是对的。
+
+### 10.4 验证结果
+
+- **重试工具**：8 项受控单测全绿（结构错误退避重试 2 次后成功、耗尽抛出、非结构错误仅尝试 1 次、`onAttempt` 轨迹、重试提示仅第 2 次起追加）。
+- **项目③构建**：tsc 零错误、生产构建零警告；真实 DeepSeek API 6 项端到端全绿（参数校验、文案四字段、表单 key 唯一、流式 62 片段 + done、按 formId 回取提交），三条链路零回归。
+- **项目①构建**：tsc 零错误、生产构建零警告；4 项 part 解析单测全绿；真实 reasoner 端到端确认 199 个 `reasoning-delta` + 68 个 `text-delta`，`reasoningOf` 正确分离、UTF-8 中文完整。
 
 ---
 
-## 十一、提交记录
+## 十一、明日待办
+
+- W3 启动项目② PDF 知识库：解析 → 分块 → Embedding
+- （已完成，本日收尾）schema 生成失败自动重试 ✓
+- （已完成，本日收尾）reasoner 的 `reasoning-delta` 折叠展示 ✓
+
+---
+
+## 十二、提交记录
 
 - `feat: W2 Day4 文案生成与 Prompt 模板骨架`：模板层、共享 provider、文案契约与接口、双能力前端、复盘与配图。
 - `feat: 流式结构化输出——streamText + Output.object 边生成边渲染`：SSE 端点、宽容预览、复盘下午续与配图。
+- `feat: 晚间续——结构化重试与 reasoner 推理折叠`：重试工具与三端点接入、retry 事件、推理折叠组件，复盘与配图。

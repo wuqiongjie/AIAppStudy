@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 720" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+
+  <text x="340" y="28" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2329">W2 Day4 晚间续：结构化重试 + 推理折叠</text>
+  <text x="340" y="48" text-anchor="middle" font-size="11" fill="#8f959e">两块拼图：补上 SDK 不覆盖的重试层，与 Day1 遗留的 reasoner 展示</text>
+
+  <!-- ===== PART A: RETRY ===== -->
+  <rect x="30" y="66" width="620" height="330" rx="12" fill="#f7f9ff" stroke="#c9d6ff" stroke-width="0.8"/>
+  <text x="50" y="90" font-size="13" font-weight="600" fill="#2455c7">A · schema 生成失败自动重试（项目③ content-copilot）</text>
+
+  <text x="50" y="116" font-size="11" fill="#4e5969">关键查证：SDK 内置 maxRetries=2 只重试 provider 层可恢复错误（APICallError.isRetryable：429/5xx/网络）。</text>
+  <text x="50" y="134" font-size="11" fill="#4e5969">结构输出错误 NoObjectGeneratedError（Zod 校验 / JSON 解析失败）SDK 不重试 —— 这正是要补的缺口。</text>
+
+  <rect x="50" y="150" width="580" height="44" rx="8" fill="#fff3e0" stroke="#f5b800" stroke-width="0.8"/>
+  <text x="66" y="169" font-size="11" font-weight="600" fill="#8a5a00">retryOnStructuralError(run, { maxAttempts:3, baseDelayMs:300 })</text>
+  <text x="66" y="186" font-size="10.5" fill="#8a5a00">结构错误 → 指数退避 300/600ms + 抖动；第 2 次起 withRetryHint 追加更强结构指令</text>
+
+  <line x1="340" y1="194" x2="340" y2="222" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- classify -->
+  <rect x="50" y="226" width="180" height="92" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.6"/>
+  <text x="140" y="246" text-anchor="middle" font-size="11" font-weight="600" fill="#007a54">结构错误 → 重试</text>
+  <text x="64" y="266" font-size="10" fill="#007a54">NoObjectGeneratedError</text>
+  <text x="64" y="282" font-size="10" fill="#007a54">TypeValidationError</text>
+  <text x="64" y="298" font-size="10" fill="#007a54">JSONParseError / NoContent…</text>
+
+  <rect x="250" y="226" width="180" height="92" rx="8" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.6"/>
+  <text x="340" y="246" text-anchor="middle" font-size="11" font-weight="600" fill="#2455c7">provider 错误 → SDK</text>
+  <text x="264" y="266" font-size="10" fill="#2455c7">APICallError.isRetryable</text>
+  <text x="264" y="282" font-size="10" fill="#2455c7">429 / 5xx / 网络抖动</text>
+  <text x="264" y="298" font-size="10" fill="#2455c7">本层不重复重试，避免放大</text>
+
+  <rect x="450" y="226" width="180" height="92" rx="8" fill="#fce8e6" stroke="#d93026" stroke-width="0.6"/>
+  <text x="540" y="246" text-anchor="middle" font-size="11" font-weight="600" fill="#a8231b">不可恢复 → 立即上抛</text>
+  <text x="464" y="266" font-size="10" fill="#a8231b">参数/密钥 400/401/403</text>
+  <text x="464" y="282" font-size="10" fill="#a8231b">AbortError（用户中止）</text>
+  <text x="464" y="298" font-size="10" fill="#a8231b">重试也不会成功，不浪费调用</text>
+
+  <rect x="50" y="332" width="580" height="48" rx="8" fill="#ffffff" stroke="#dcdfe6" stroke-width="0.6"/>
+  <text x="66" y="351" font-size="10.5" fill="#4e5969">接入点：/api/generate（表单）、/api/copy（文案）、/api/generate/stream（流式，重试前发 retry 事件让前端清空预览）。</text>
+  <text x="66" y="369" font-size="10.5" fill="#4e5969">返回 attempts 字段：一次成功=1，重试后&gt;1；前端显示「结构校验重试 N 次后成功」，重试可观测。</text>
+
+  <!-- ===== PART B: REASONING ===== -->
+  <rect x="30" y="412" width="620" height="286" rx="12" fill="#f7fcf9" stroke="#bfe6d2" stroke-width="0.8"/>
+  <text x="50" y="436" font-size="13" font-weight="600" fill="#007a54">B · reasoner 推理折叠展示（项目① stream-chat，Day1 遗留）</text>
+
+  <rect x="50" y="452" width="580" height="44" rx="8" fill="#ffffff" stroke="#dcdfe6" stroke-width="0.6"/>
+  <text x="66" y="471" font-size="11" fill="#1f2329">DeepSeek reasoner 输出 reasoning_content → provider 映射为 reasoning-delta 事件 → SDK 聚合为 part</text>
+  <text x="66" y="488" font-size="10.5" fill="#4e5969">查证：本机 openai-compatible/dist/index.js:852 把 delta.reasoning_content 转 reasoning-delta；ui-runtime 聚合成 {type:'reasoning',text,state}</text>
+
+  <!-- chain boxes -->
+  <rect x="50" y="510" width="160" height="56" rx="8" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.6"/>
+  <text x="130" y="532" text-anchor="middle" font-size="11" font-weight="600" fill="#2455c7">reasoning-delta</text>
+  <text x="130" y="552" text-anchor="middle" font-size="10" fill="#2455c7">服务端 SSE 事件</text>
+
+  <line x1="210" y1="538" x2="245" y2="538" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="250" y="510" width="180" height="56" rx="8" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.6"/>
+  <text x="340" y="532" text-anchor="middle" font-size="11" font-weight="600" fill="#2455c7">reasoning part</text>
+  <text x="340" y="552" text-anchor="middle" font-size="10" fill="#2455c7">UIMessage.parts 并存</text>
+
+  <line x1="430" y1="538" x2="465" y2="538" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="470" y="510" width="160" height="56" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.6"/>
+  <text x="550" y="532" text-anchor="middle" font-size="11" font-weight="600" fill="#007a54">reasoningOf()</text>
+  <text x="550" y="552" text-anchor="middle" font-size="10" fill="#007a54">与正文分离</text>
+
+  <rect x="50" y="582" width="580" height="98" rx="8" fill="#ffffff" stroke="#dcdfe6" stroke-width="0.6"/>
+  <text x="66" y="602" font-size="11" font-weight="600" fill="#1f2329">前端 ReasoningFold：&lt;details&gt; 默认折叠，摘要显示字数 + 「生成中」</text>
+  <text x="66" y="622" font-size="10.5" fill="#4e5969">textOf() 只取 text part → 回答正文；reasoningOf() 合并 reasoning part → 折叠块。</text>
+  <text x="66" y="640" font-size="10.5" fill="#4e5969">普通模型（deepseek-chat）无 reasoning part → reasoningOf 返回空 → 不渲染折叠块，零回归。</text>
+  <text x="66" y="658" font-size="10.5" fill="#4e5969">真实验证：reasoner 流 199 个 reasoning-delta + 68 个 text-delta，UTF-8 中文完整无乱码。</text>
+
+  <text x="340" y="710" text-anchor="middle" font-size="10" fill="#8f959e">共同纪律：不确定性与新问题都收敛在边界层 —— 重试在生成边界，推理在解析边界。</text>
+</svg>

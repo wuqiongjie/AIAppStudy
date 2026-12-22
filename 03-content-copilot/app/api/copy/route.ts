@@ -3,6 +3,7 @@ import { generateText, Output } from 'ai'
 import { deepseek, MODEL } from '@/lib/ai'
 import { copySchema, normalizeGeneratedCopy } from '@/lib/copy-contract'
 import { buildSystemPrompt, buildUserPrompt } from '@/lib/prompt-template'
+import { retryOnStructuralError } from '@/lib/structured-retry'
 
 export const runtime = 'nodejs'
 
@@ -20,16 +21,20 @@ export async function POST(req: Request) {
       return Response.json({ error: '业务场景必须是字符串' }, { status: 400 })
     }
 
-    const result = await generateText({
-      model: deepseek(MODEL),
-      output: Output.object({ schema: copySchema }),
-      system: buildSystemPrompt('copy', scene),
-      prompt: buildUserPrompt('copy', prompt),
-      maxOutputTokens: 1024,
-    })
+    // 与表单端点共用同一重试工具：结构输出失败时指数退避重试，并追加更强结构提示。
+    const { value: result, attempts } = await retryOnStructuralError(() =>
+      generateText({
+        model: deepseek(MODEL),
+        output: Output.object({ schema: copySchema }),
+        system: buildSystemPrompt('copy', scene),
+        prompt: buildUserPrompt('copy', prompt),
+        maxOutputTokens: 1024,
+      }),
+    )
 
     return Response.json({
       copy: normalizeGeneratedCopy(result.output),
+      attempts,
       usage: result.usage,
       warnings: result.warnings,
     })

@@ -138,13 +138,21 @@ type PartialForm = {
   }>
 }
 
-function StreamPreview({ form, done }: { form: PartialForm | null; done: boolean }) {
+function StreamPreview({
+  form,
+  done,
+  notice,
+}: {
+  form: PartialForm | null
+  done: boolean
+  notice?: string
+}) {
   const fields = form?.fields ?? []
   return (
     <div className="form-preview stream-preview">
       <h3>{form?.title || '正在生成标题…'}</h3>
       <div className="stream-status">
-        {done ? '已完成校验并入库' : `已接收 ${fields.length} 个字段…`}
+        {done ? '已完成校验并入库' : notice || `已接收 ${fields.length} 个字段…`}
       </div>
       {fields.map((field, index) => (
         <div className="field" key={field.key ?? index}>
@@ -169,6 +177,7 @@ export default function Page() {
   const [scene, setScene] = useState('')
   const [copy, setCopy] = useState<GeneratedCopy | null>(null)
   const [copyUsage, setCopyUsage] = useState<Record<string, unknown> | null>(null)
+  const [copyAttempts, setCopyAttempts] = useState(1)
   const [copyLoading, setCopyLoading] = useState(false)
   const [copyError, setCopyError] = useState('')
   const [copied, setCopied] = useState(false)
@@ -178,13 +187,15 @@ export default function Page() {
   const [definition, setDefinition] = useState<FormDefinition | null>(null)
   const [raw, setRaw] = useState<FormDefinition | null>(null)
   const [usage, setUsage] = useState<Record<string, unknown> | null>(null)
+  const [attempts, setAttempts] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  // 流式生成状态（W2 Day4 下午续）
+  // 流式生成状态（W2 Day4 下午续 + 晚间重试）
   const [streaming, setStreaming] = useState(false)
   const [streamForm, setStreamForm] = useState<PartialForm | null>(null)
   const [streamDone, setStreamDone] = useState(false)
+  const [streamNotice, setStreamNotice] = useState('')
 
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -210,6 +221,7 @@ export default function Page() {
       if (!res.ok) throw new Error(messageOf(data, '生成失败'))
       setCopy(data.copy)
       setCopyUsage(data.usage)
+      setCopyAttempts(data.attempts ?? 1)
     } catch (e) {
       setCopyError(e instanceof Error ? e.message : '生成失败')
     } finally {
@@ -234,6 +246,7 @@ export default function Page() {
     setStreaming(true)
     setStreamForm(null)
     setStreamDone(false)
+    setStreamNotice('')
     setError('')
     setDefinition(null)
     setRaw(null)
@@ -256,19 +269,32 @@ export default function Page() {
       const handleEvent = (raw: string) => {
         const line = raw.split('\n').find((item) => item.startsWith('data:'))
         if (!line) return
-        let event: { type: string; form?: PartialForm; message?: string; formId?: string; usage?: Record<string, unknown> }
+        let event: {
+          type: string
+          form?: PartialForm
+          message?: string
+          formId?: string
+          attempts?: number
+          usage?: Record<string, unknown>
+        }
         try {
           event = JSON.parse(line.slice(5).trim())
         } catch {
           return
         }
         if (event.type === 'partial') setStreamForm(event.form ?? null)
+        if (event.type === 'retry') {
+          // 结构校验失败后服务端重新推流：清空旧片段，避免两轮预览叠加。
+          setStreamForm(null)
+          setStreamNotice(event.message || '结构校验未通过，正在重试…')
+        }
         if (event.type === 'error') throw new Error(event.message || '流式生成失败')
         if (event.type === 'done' && event.form) {
           const done = event.form as unknown as FormDefinition
           setDefinition(done)
           setRaw(done)
           setUsage(event.usage ?? null)
+          setAttempts(event.attempts ?? 1)
           setLookupId(event.formId ?? done.id)
           setStreamDone(true)
         }
@@ -309,6 +335,7 @@ export default function Page() {
       setDefinition(data.form)
       setRaw(data.form)
       setUsage(data.usage)
+      setAttempts(data.attempts ?? 1)
       setLookupId(data.formId)
     } catch (e) {
       setError(e instanceof Error ? e.message : '生成失败')
@@ -437,6 +464,7 @@ export default function Page() {
                   <summary>查看结构化输出 JSON</summary>
                   <pre>{JSON.stringify(copy, null, 2)}</pre>
                 </details>
+                {copyAttempts > 1 && <div className="meta retry-badge">结构校验重试 {copyAttempts - 1} 次后成功</div>}
                 {copyUsage && <div className="meta">Token 用量：{JSON.stringify(copyUsage)}</div>}
               </>
             )}
@@ -475,7 +503,7 @@ export default function Page() {
           <section className="panel">
             <h2>表单预览</h2>
             {streaming ? (
-              <StreamPreview form={streamForm} done={streamDone} />
+              <StreamPreview form={streamForm} done={streamDone} notice={streamNotice} />
             ) : definition ? (
               <FormPreview
                 key={definition.id}
@@ -498,6 +526,7 @@ export default function Page() {
                   <summary>查看入库的表单定义 JSON</summary>
                   <pre>{JSON.stringify(raw, null, 2)}</pre>
                 </details>
+                {attempts > 1 && <div className="meta retry-badge">结构校验重试 {attempts - 1} 次后成功</div>}
                 {usage && <div className="meta">Token 用量：{JSON.stringify(usage)}</div>}
               </>
             )}

@@ -12,10 +12,11 @@
 - **表单链路**（Day3 已验证，本次零回归）：自然语言 → AI 生成表单定义 → 入库拿 `formId` → 前端渲染 → 通用提交端点动态校验 → 落库 → 数据面板。
 - **文案链路**（Day4 新增）：需求 + 可选业务场景 → 模板组装 → `/api/copy` → 结构化文案 → 落地页首屏预览 + 复制 JSON。
 - **流式链路**（Day4 下午续）：`streamText + Output.object` → SSE 推送 DeepPartial 片段 → 前端边收边渲染 → 流末统一校验入库。
+- **结构重试**（Day4 晚间续）：三个生成端点共用 `retryOnStructuralError`，结构校验失败指数退避重试，返回 `attempts` 可观测。
 
-生产构建零警告，真实 API 端到端 14 项检查全绿；流式链路 12 项检查全绿（66 个片段、字段数 0→1→2→3→4）；W2 Day3 的表单闭环 12 项检查同样通过。
+生产构建零警告，真实 API 端到端 14 项检查全绿；流式链路 12 项检查全绿（66 个片段、字段数 0→1→2→3→4）；W2 Day3 的表单闭环 12 项检查同样通过；重试接入后 6 项端到端零回归（8 项重试单测全绿）。
 
-复盘见 `../notes/前端转AI应用-W2Day4复盘.md`；模板层知识点见 `../notes/AI知识点-Prompt模板工程化.md`；提交闭环设计见 `docs/通用提交闭环设计.md`。
+复盘见 `../notes/前端转AI应用-W2Day4复盘.md`；模板层知识点见 `../notes/AI知识点-Prompt模板工程化.md`；重试知识点见 `../notes/AI知识点-结构化生成重试与推理折叠.md`；提交闭环设计见 `docs/通用提交闭环设计.md`。
 
 ## 接口
 
@@ -23,7 +24,7 @@
 |---|---|---|
 | POST | `/api/copy` | 生成结构化文案（headline / subheadline / benefits / cta） |
 | POST | `/api/generate` | 生成表单定义并入库，返回 `formId` |
-| POST | `/api/generate/stream` | 流式生成，SSE 推送 partial / done / error |
+| POST | `/api/generate/stream` | 流式生成，SSE 推送 retry / partial / done / error |
 | GET | `/api/forms` | 表单定义列表 |
 | GET | `/api/forms/:id` | 单个表单定义（刷新后重新渲染） |
 | POST | `/api/forms/:id/submissions` | 通用提交端点：动态校验 + 落库 |
@@ -74,6 +75,20 @@ DeepSeek 走 `@ai-sdk/openai-compatible` 的 **JSON mode**（`supportsStructured
 1. **片段只预览不入库**：`DeepPartial` 未校验，仅用于 `StreamPreview` 展示进度；落库统一等 `await result.output`，走与非流式端点相同的 `normalizeGeneratedForm()` 边界。
 2. **SSE 按 `\n\n` 分帧**：一个事件可能跨多个 chunk，前端必须维护 buffer 保留残包，并用流式 `TextDecoder` 解码中文。
 
+## 核心设计四：结构化生成重试（W2 Day4 晚间续）
+
+SDK 内置 `maxRetries`（默认 2）只重试 provider 层可恢复错误（`APICallError.isRetryable`：429/5xx/网络）。模型输出过不了 Zod 校验时抛 `NoObjectGeneratedError`，SDK **不会重试**——这正是 JSON mode 下最常见的失败形态。`lib/structured-retry.ts` 补上这层：
+
+| 错误类别 | 判定 | 策略 |
+|---|---|---|
+| 结构输出错误 | `NoObjectGeneratedError` / `TypeValidationError` / `JSONParseError` / `NoContentGeneratedError` | 应用层指数退避重试（默认 3 次） |
+| provider 可恢复错误 | `APICallError.isRetryable` | 交给 SDK 内置层，本层不重复重试，避免放大 |
+| 不可恢复错误 | 400/401/403/404/422、`AbortError` | 立即上抛 |
+
+- 第 2 次起 `withRetryHint()` 追加更强结构指令，首次请求不背冗余约束。
+- 返回 `attempts`：一次成功为 1，重试后 >1；前端显示「结构校验重试 N 次后成功」。
+- 流式端点结构失败在流末才暴露，重试前先发 `retry` 事件让前端清空预览，避免片段叠加；入库仍走同一 `normalizeGeneratedForm()` 边界。
+
 ## 踩坑清单
 
 | 现象 | 根因 | 修复 |
@@ -88,6 +103,7 @@ DeepSeek 走 `@ai-sdk/openai-compatible` 的 **JSON mode**（`supportsStructured
 
 ## 目录
 
+- `lib/structured-retry.ts` — 结构错误指数退避重试（与 SDK 内置重试职责分离）
 - `lib/prompt-template.ts` — 四层可组合 Prompt 模板，表单与文案共用骨架
 - `lib/ai.ts` — 共享 provider 与模型解析，两处 API 单一配置源
 - `lib/copy-contract.ts` — 文案 Zod 契约与 normalize 兜底
