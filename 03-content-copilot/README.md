@@ -11,8 +11,9 @@
 
 - **表单链路**（Day3 已验证，本次零回归）：自然语言 → AI 生成表单定义 → 入库拿 `formId` → 前端渲染 → 通用提交端点动态校验 → 落库 → 数据面板。
 - **文案链路**（Day4 新增）：需求 + 可选业务场景 → 模板组装 → `/api/copy` → 结构化文案 → 落地页首屏预览 + 复制 JSON。
+- **流式链路**（Day4 下午续）：`streamText + Output.object` → SSE 推送 DeepPartial 片段 → 前端边收边渲染 → 流末统一校验入库。
 
-生产构建零警告，真实 API 端到端 14 项检查全绿；W2 Day3 的表单闭环 12 项检查同样通过。
+生产构建零警告，真实 API 端到端 14 项检查全绿；流式链路 12 项检查全绿（66 个片段、字段数 0→1→2→3→4）；W2 Day3 的表单闭环 12 项检查同样通过。
 
 复盘见 `../notes/前端转AI应用-W2Day4复盘.md`；模板层知识点见 `../notes/AI知识点-Prompt模板工程化.md`；提交闭环设计见 `docs/通用提交闭环设计.md`。
 
@@ -22,6 +23,7 @@
 |---|---|---|
 | POST | `/api/copy` | 生成结构化文案（headline / subheadline / benefits / cta） |
 | POST | `/api/generate` | 生成表单定义并入库，返回 `formId` |
+| POST | `/api/generate/stream` | 流式生成，SSE 推送 partial / done / error |
 | GET | `/api/forms` | 表单定义列表 |
 | GET | `/api/forms/:id` | 单个表单定义（刷新后重新渲染） |
 | POST | `/api/forms/:id/submissions` | 通用提交端点：动态校验 + 落库 |
@@ -63,6 +65,15 @@ DeepSeek 走 `@ai-sdk/openai-compatible` 的 **JSON mode**（`supportsStructured
 `buildSystemPrompt()` 是纯函数，便于快照测试；`buildUserPrompt()` 统一处理 DeepSeek 要求 prompt 含 `json` 字样的怪癖。
 本机 `ai@7.1.15` 同时接受 `system` 与 `instructions`，沿用已验证的 `system` 调用方式。
 
+## 核心设计三：流式结构化输出（W2 Day4 下午续）
+
+本机 `ai@7.1.15` 已把 `streamObject` 标记 deprecated，改用 `streamText({ output: Output.object({ schema }) })`，流式片段取 `partialOutputStream`。
+
+两条纪律：
+
+1. **片段只预览不入库**：`DeepPartial` 未校验，仅用于 `StreamPreview` 展示进度；落库统一等 `await result.output`，走与非流式端点相同的 `normalizeGeneratedForm()` 边界。
+2. **SSE 按 `\n\n` 分帧**：一个事件可能跨多个 chunk，前端必须维护 buffer 保留残包，并用流式 `TextDecoder` 解码中文。
+
 ## 踩坑清单
 
 | 现象 | 根因 | 修复 |
@@ -84,6 +95,7 @@ DeepSeek 走 `@ai-sdk/openai-compatible` 的 **JSON mode**（`supportsStructured
 - `lib/store.ts` — 本地 JSON 存储层（队列串行化、原子写、ID 生成）
 - `app/api/copy/route.ts` — 文案生成端点
 - `app/api/generate/route.ts` — `generateText + Output.object` 服务端调用，生成后入库
+- `app/api/generate/stream/route.ts` — 流式端点：SSE 推送 partial，流末统一校验入库
 - `app/api/generate/schema.ts` — 历史路径的再导出，契约本体已迁到 `lib/form-contract.ts`
 - `app/api/forms/**` — 定义查询与通用提交端点
 - `app/page.tsx` — 双能力标签页；表单生成/渲染/提交/数据面板，文案生成/预览/复制 JSON

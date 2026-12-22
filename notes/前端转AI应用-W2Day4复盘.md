@@ -131,15 +131,52 @@
 
 ---
 
-## 九、明日待办
+## 九、下午续：流式结构化输出（边生成边渲染表单）
 
-- `streamObject` 做「边生成边渲染表单」（Day3 遗留）
+上午完成模板层与文案能力后，下午推进 Day3 遗留的「边生成边渲染」。
+
+![W2 Day4 下午续：流式结构化输出](./W2Day4下午续-流式结构化输出.svg)
+
+### 9.1 查证纠正了待办里的 API 名
+
+待办原本写「用 `streamObject`」。查本机 `ai@7.1.15` 类型定义发现：`streamObject` 已标记 `@deprecated — Use streamText with an output setting instead`。因此改用 **`streamText` + `Output.object`**，流式片段属性为 `partialOutputStream`（`experimental_partialOutputStream` 同样是旧别名）。
+
+这是 W2 第三次靠「查本机定义」避免写废弃 API：第一次是 Provider Registry 旧别名，第二次是 `supportsStructuredOutputs`，这次是 `streamObject`。
+
+### 9.2 实现要点
+
+| 文件 | 作用 |
+|---|---|
+| `app/api/generate/stream/route.ts` | **新增**：SSE 端点，`partial` / `done` / `error` 三类事件 |
+| `app/page.tsx` | 表单区新增「流式生成」按钮；`StreamPreview` 宽容渲染 DeepPartial；SSE 分帧解析 |
+| `app/globals.css` | 按钮列、绿色流式按钮、生成进度样式 |
+
+三条纪律：
+
+1. **片段只用于预览，绝不入库**。`partialOutputStream` 给的是未校验的 `DeepPartial`，最终仍由 `output` 给出完整对象、走同一个 `normalizeGeneratedForm()` 边界——流式与非流式两条链路在入库处合一，行为不会分叉。
+2. **SSE 按 `\n\n` 分帧并保留残包**。一个 `data:` 事件可能跨多个网络 chunk，必须维护 buffer，不能假设一次 `read()` 就是一帧。
+3. **宽容渲染**。片段里 title 可能只有半句、fields 可能缺 label，`StreamPreview` 用占位符兜底，避免渲染阶段报错中断流。
+
+### 9.3 验证结果
+
+生产构建零警告（`/api/generate/stream` 正确注册），真实 DeepSeek API 12 项检查全绿：
+
+- 66 个 partial 片段依次到达，字段数轨迹 `0→1→2→3→4` 单调不减；
+- 无 error 事件，恰好一个 done，携带合法且唯一的 key；
+- 流式生成的表单按 formId 可取回、可正常提交；
+- 原 `/api/generate` 非流式端点零回归。
+
+---
+
+## 十、明日待办
+
 - schema 生成失败自动重试（当前直接报错）
 - reasoner 的 `reasoning-delta` 折叠展示（Day1 遗留）
 - W3 启动项目② PDF 知识库：解析 → 分块 → Embedding
 
 ---
 
-## 十、提交记录
+## 十一、提交记录
 
 - `feat: W2 Day4 文案生成与 Prompt 模板骨架`：模板层、共享 provider、文案契约与接口、双能力前端、复盘与配图。
+- `feat: 流式结构化输出——streamText + Output.object 边生成边渲染`：SSE 端点、宽容预览、复盘下午续与配图。

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 470" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2329">W2 Day4 下午续：流式结构化输出</text>
+  <text x="340" y="52" text-anchor="middle" font-size="12" fill="#8f959e">streamObject 已废弃 → streamText + Output.object</text>
+
+  <rect x="45" y="72" width="590" height="60" rx="8" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="65" y="95" font-size="12" font-weight="600" fill="#2455c7">streamText({ output: Output.object({ schema }) })</text>
+  <text x="65" y="116" font-size="11" fill="#2455c7">本机 ai@7.1.15：streamObject 标记 deprecated，流式片段走 partialOutputStream</text>
+
+  <line x1="340" y1="132" x2="340" y2="162" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="45" y="166" width="590" height="86" rx="10" fill="#f7f8fa" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="65" y="188" font-size="12" font-weight="600" fill="#1f2329">服务端 SSE 推送三类事件</text>
+  <rect x="62" y="200" width="170" height="38" rx="6" fill="#fff3e0" stroke="#f5b800" stroke-width="0.5"/>
+  <text x="147" y="224" text-anchor="middle" font-size="11" fill="#8a5a00">partial：DeepPartial 片段</text>
+  <rect x="255" y="200" width="170" height="38" rx="6" fill="#e8f5f0" stroke="#00a870" stroke-width="0.5"/>
+  <text x="340" y="224" text-anchor="middle" font-size="11" fill="#007a54">done：校验后的完整定义</text>
+  <rect x="448" y="200" width="170" height="38" rx="6" fill="#fce8e6" stroke="#d93026" stroke-width="0.5"/>
+  <text x="533" y="224" text-anchor="middle" font-size="11" fill="#a8231b">error：失败原因</text>
+
+  <line x1="147" y1="252" x2="170" y2="288" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="340" y1="252" x2="340" y2="288" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="45" y="292" width="275" height="86" rx="8" fill="#fff3e0" stroke="#f5b800" stroke-width="0.8"/>
+  <text x="182" y="313" text-anchor="middle" font-size="12" font-weight="600" fill="#8a5a00">前端：StreamPreview 宽容渲染</text>
+  <text x="62" y="336" font-size="11" fill="#8a5a00">字段逐个到达，缺 label 用占位符</text>
+  <text x="62" y="356" font-size="11" fill="#8a5a00">SSE 按 \n\n 分帧，保留跨 chunk 残包</text>
+
+  <rect x="360" y="292" width="275" height="86" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.8"/>
+  <text x="497" y="313" text-anchor="middle" font-size="12" font-weight="600" fill="#007a54">服务端：流末统一校验入库</text>
+  <text x="377" y="336" font-size="11" fill="#005a3c">await result.output → 完整对象</text>
+  <text x="377" y="356" font-size="11" fill="#005a3c">normalizeGeneratedForm → saveForm</text>
+
+  <line x1="182" y1="378" x2="300" y2="412" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="497" y1="378" x2="380" y2="412" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="120" y="416" width="440" height="42" rx="8" fill="#f2f3f5" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="340" y="442" text-anchor="middle" font-size="12" font-weight="500" fill="#1f2329">片段只预览不入库；流式与非流式在同一边界合一，行为不分叉</text>
+</svg>

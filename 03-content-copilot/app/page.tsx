@@ -123,6 +123,44 @@ function CopyPreview({ copy }: { copy: GeneratedCopy }) {
   )
 }
 
+/**
+ * 流式预览：DeepPartial 的字段可能只有一半 title 或缺失 label，
+ * 这里刻意宽容渲染——片段只用于展示进度，绝不作为入库依据。
+ */
+type PartialForm = {
+  title?: string
+  fields?: Array<{
+    key?: string
+    label?: string
+    type?: string
+    required?: boolean
+    options?: string[]
+  }>
+}
+
+function StreamPreview({ form, done }: { form: PartialForm | null; done: boolean }) {
+  const fields = form?.fields ?? []
+  return (
+    <div className="form-preview stream-preview">
+      <h3>{form?.title || '正在生成标题…'}</h3>
+      <div className="stream-status">
+        {done ? '已完成校验并入库' : `已接收 ${fields.length} 个字段…`}
+      </div>
+      {fields.map((field, index) => (
+        <div className="field" key={field.key ?? index}>
+          <label>
+            {field.label || `字段 ${index + 1}`}
+            {field.required && <span className="req">*</span>}
+            <span className="field-key"> {field.type || 'type 待定'}</span>
+          </label>
+          <input disabled placeholder="流式预览，生成完成后可提交" />
+        </div>
+      ))}
+      {!done && <div className="empty">字段正在逐个到达…</div>}
+    </div>
+  )
+}
+
 export default function Page() {
   const [mode, setMode] = useState<'copy' | 'form'>('copy')
 
@@ -142,6 +180,11 @@ export default function Page() {
   const [usage, setUsage] = useState<Record<string, unknown> | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  // 流式生成状态（W2 Day4 下午续）
+  const [streaming, setStreaming] = useState(false)
+  const [streamForm, setStreamForm] = useState<PartialForm | null>(null)
+  const [streamDone, setStreamDone] = useState(false)
 
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -182,6 +225,67 @@ export default function Page() {
       setTimeout(() => setCopied(false), 2000)
     } catch {
       setCopyError('复制失败，请在下方 JSON 中手动选择')
+    }
+  }
+
+  /** SSE 逐块解析：data: 行可能跨 chunk，必须按 \n\n 分帧并保留残包。 */
+  async function generateStream(text: string) {
+    if (!text.trim()) return
+    setStreaming(true)
+    setStreamForm(null)
+    setStreamDone(false)
+    setError('')
+    setDefinition(null)
+    setRaw(null)
+    setReceipt(null)
+    setSubmissions([])
+    try {
+      const res = await fetch('/api/generate/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text }),
+      })
+      if (!res.ok) {
+        const data = await res.json()
+        throw new Error(messageOf(data, '流式生成失败'))
+      }
+      const reader = res.body?.getReader()
+      if (!reader) throw new Error('响应不支持流式读取')
+      const decoder = new TextDecoder()
+      let buffer = ''
+      const handleEvent = (raw: string) => {
+        const line = raw.split('\n').find((item) => item.startsWith('data:'))
+        if (!line) return
+        let event: { type: string; form?: PartialForm; message?: string; formId?: string; usage?: Record<string, unknown> }
+        try {
+          event = JSON.parse(line.slice(5).trim())
+        } catch {
+          return
+        }
+        if (event.type === 'partial') setStreamForm(event.form ?? null)
+        if (event.type === 'error') throw new Error(event.message || '流式生成失败')
+        if (event.type === 'done' && event.form) {
+          const done = event.form as unknown as FormDefinition
+          setDefinition(done)
+          setRaw(done)
+          setUsage(event.usage ?? null)
+          setLookupId(event.formId ?? done.id)
+          setStreamDone(true)
+        }
+      }
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const frames = buffer.split('\n\n')
+        buffer = frames.pop() ?? ''
+        for (const frame of frames) handleEvent(frame)
+      }
+      if (buffer.trim()) handleEvent(buffer)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '流式生成失败')
+    } finally {
+      setStreaming(false)
     }
   }
 
@@ -348,9 +452,14 @@ export default function Page() {
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="例如：为健身房生成会员注册表单，含姓名、手机号、健身目标等"
               />
-              <button onClick={() => generate(prompt)} disabled={loading || !prompt.trim()}>
-                {loading ? '生成中…' : '生成表单'}
-              </button>
+              <div className="btn-col">
+                <button onClick={() => generate(prompt)} disabled={loading || streaming || !prompt.trim()}>
+                  {loading ? '生成中…' : '生成表单'}
+                </button>
+                <button className="stream-btn" onClick={() => generateStream(prompt)} disabled={loading || streaming || !prompt.trim()}>
+                  {streaming ? '流式中…' : '流式生成'}
+                </button>
+              </div>
             </div>
             <div className="examples">
               {FORM_EXAMPLES.map((ex, i) => (
@@ -359,12 +468,15 @@ export default function Page() {
                 </span>
               ))}
             </div>
+            <div className="meta">「流式生成」边生成边渲染字段，完成后统一校验入库；片段不直接进入提交链路。</div>
             {error && <div className="error">生成失败：{error}</div>}
           </section>
 
           <section className="panel">
             <h2>表单预览</h2>
-            {definition ? (
+            {streaming ? (
+              <StreamPreview form={streamForm} done={streamDone} />
+            ) : definition ? (
               <FormPreview
                 key={definition.id}
                 form={definition}
