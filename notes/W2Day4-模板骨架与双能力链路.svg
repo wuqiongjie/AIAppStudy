@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 492" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2329">W2 Day4：一套模板骨架，两种结构化输出</text>
+  <text x="340" y="52" text-anchor="middle" font-size="12" fill="#8f959e">Prompt 模板层是可复用地基，文案能力是验证它的第一种新用法</text>
+
+  <rect x="40" y="70" width="600" height="108" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="60" y="92" font-size="12" font-weight="600" fill="#2455c7">buildSystemPrompt(kind, scene) · 纯函数</text>
+
+  <rect x="60" y="104" width="130" height="54" rx="8" fill="#fff" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="125" y="126" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2329">角色层 who</text>
+  <text x="125" y="144" text-anchor="middle" font-size="10" fill="#646a73">设计师 / 文案专家</text>
+
+  <rect x="202" y="104" width="130" height="54" rx="8" fill="#fff" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="267" y="126" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2329">通用纪律 how</text>
+  <text x="267" y="144" text-anchor="middle" font-size="10" fill="#646a73">只输出合法 JSON</text>
+
+  <rect x="344" y="104" width="130" height="54" rx="8" fill="#fff" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="409" y="126" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2329">场景层 context</text>
+  <text x="409" y="144" text-anchor="middle" font-size="10" fill="#646a73">可选业务上下文</text>
+
+  <rect x="486" y="104" width="134" height="54" rx="8" fill="#fff" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="553" y="126" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2329">输出契约 what</text>
+  <text x="553" y="144" text-anchor="middle" font-size="10" fill="#646a73">精确 JSON 样例</text>
+
+  <line x1="200" y1="178" x2="170" y2="214" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="480" y1="178" x2="510" y2="214" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="45" y="218" width="270" height="48" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.8"/>
+  <text x="180" y="238" text-anchor="middle" font-size="13" font-weight="600" fill="#007a54">表单输出契约</text>
+  <text x="180" y="256" text-anchor="middle" font-size="10" fill="#005a3c">title + fields[] · key 英文标识符</text>
+
+  <rect x="365" y="218" width="270" height="48" rx="8" fill="#fff3e0" stroke="#f5b800" stroke-width="0.8"/>
+  <text x="500" y="238" text-anchor="middle" font-size="13" font-weight="600" fill="#8a5a00">文案输出契约</text>
+  <text x="500" y="256" text-anchor="middle" font-size="10" fill="#8a5a00">headline + sub + benefits[3] + cta</text>
+
+  <line x1="180" y1="266" x2="180" y2="296" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="500" y1="266" x2="500" y2="296" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="45" y="300" width="270" height="48" rx="8" fill="#e8f5f0" stroke="#00a870" stroke-width="0.8"/>
+  <text x="180" y="320" text-anchor="middle" font-size="13" font-weight="600" fill="#007a54">/api/generate</text>
+  <text x="180" y="338" text-anchor="middle" font-size="10" fill="#005a3c">共享 provider · Zod 本地校验</text>
+
+  <rect x="365" y="300" width="270" height="48" rx="8" fill="#fff3e0" stroke="#f5b800" stroke-width="0.8"/>
+  <text x="500" y="320" text-anchor="middle" font-size="13" font-weight="600" fill="#8a5a00">/api/copy</text>
+  <text x="500" y="338" text-anchor="middle" font-size="10" fill="#8a5a00">共享 provider · normalize 兜底</text>
+
+  <line x1="180" y1="348" x2="180" y2="378" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="500" y1="348" x2="500" y2="378" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="45" y="382" width="270" height="52" rx="8" fill="#f7f8fa" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="180" y="402" text-anchor="middle" font-size="12" font-weight="500" fill="#1f2329">表单预览 + 提交闭环</text>
+  <text x="180" y="420" text-anchor="middle" font-size="10" fill="#646a73">Day3 已验证 · 本次零回归</text>
+
+  <rect x="365" y="382" width="270" height="52" rx="8" fill="#f7f8fa" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="500" y="402" text-anchor="middle" font-size="12" font-weight="500" fill="#1f2329">文案首屏预览 + 复制 JSON</text>
+  <text x="500" y="420" text-anchor="middle" font-size="10" fill="#646a73">Day4 新增 · 结构化直接变 UI</text>
+
+  <rect x="40" y="450" width="600" height="34" rx="8" fill="#f2f3f5" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="60" y="471" font-size="11" font-weight="500" fill="#1f2329">核心认知：JSON mode 下 schema 不发给模型，prompt 是唯一结构指令 —— 要像代码一样抽象、复用、版本化</text>
+</svg>

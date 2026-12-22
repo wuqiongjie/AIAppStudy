@@ -57,3 +57,29 @@ pre { background: #f7f8fa; padding: 12px; border-radius: 6px; overflow: auto; fo
 .lookup-row { display: flex; gap: 12px; }
 .lookup-row input { flex: 1; padding: 8px 12px; border: 1px solid #dcdfe6; border-radius: 8px; font-size: 14px; font-family: inherit; outline: none; }
 .lookup-row input:focus { border-color: #3370ff; }
+
+/* W2 Day4：双能力标签页 + 文案预览 */
+.tabs { display: flex; gap: 8px; margin-bottom: 24px; }
+.tabs .tab {
+  height: 38px; padding: 0 24px; align-self: auto; background: #fff; color: #646a73;
+  border: 1px solid #e5e6eb; border-radius: 8px;
+}
+.tabs .tab.active { background: #3370ff; color: #fff; border-color: #3370ff; }
+.scene-row { margin-top: 16px; }
+.scene-row label { display: block; font-size: 12px; color: #646a73; margin-bottom: 6px; }
+.scene-row input {
+  width: 100%; height: 38px; padding: 8px 12px; border: 1px solid #dcdfe6;
+  border-radius: 8px; font-size: 14px; font-family: inherit; outline: none;
+}
+.scene-row input:focus { border-color: #3370ff; }
+.copy-preview { border: 1px solid #dcdfe6; border-radius: 8px; padding: 24px; }
+.copy-label { font-size: 11px; color: #8f959e; margin: 16px 0 4px; letter-spacing: 1px; }
+.copy-preview h3 { font-size: 22px; margin: 0; line-height: 1.4; }
+.copy-sub { margin: 0; color: #646a73; font-size: 14px; }
+.copy-benefits { list-style: none; padding: 0; margin: 0; }
+.copy-benefits li { position: relative; padding: 6px 0 6px 20px; font-size: 14px; }
+.copy-benefits li::before { content: '✓'; position: absolute; left: 0; color: #1a7f37; }
+.copy-cta {
+  height: 38px; align-self: auto; padding: 0 24px; background: #3370ff; color: #fff;
+  border: none; border-radius: 6px; font-size: 14px; cursor: pointer;
+}

@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { buildSystemPrompt } from './prompt-template'
+
 /**
  * 表单数据契约：生成、持久化、校验、渲染四处共用同一份定义。
  *
@@ -56,23 +58,11 @@ export type FormDefinition = z.infer<typeof formDefinitionSchema>
 export type Submission = z.infer<typeof submissionSchema>
 
 /**
- * JSON mode 下结构稳定性完全依赖 prompt。
- * 教训：模型会自作主张包一层 form、把 options 变成 {label,value}[]、塞入 submit 字段。
+ * 保留历史导出名，契约本体已迁至 lib/prompt-template.ts。
+ * 表单与文案共用同一套模板骨架，通用纪律（只输出 JSON、不要代码块等）只维护一份。
+ * 原有约束完整保留：key 英文标识符、options 仅 select、type 四选一。
  */
-export const SYSTEM_PROMPT = `你是一个表单配置生成器。严格按照下面的 JSON 结构输出，不要增加任何外层包裹，不要添加示例以外的字段。
-JSON 结构示例：
-{
-  "title": "表单标题字符串",
-  "fields": [
-    { "key": "full_name", "label": "字段标签", "type": "text | email | textarea | select 四选一", "required": true 或 false },
-    { "key": "course_type", "label": "下拉字段标签", "type": "select", "required": true, "options": ["选项1", "选项2"] }
-  ]
-}
-规则：
-1. 只输出上述结构的 JSON；type 只能是 text/email/textarea/select。
-2. key 是每个字段稳定的英文标识符：小写字母开头，只含字母、数字、下划线，同一表单内不重复，不要用中文 label 当 key。
-3. options 仅在 type=select 时提供，且为字符串数组；其它类型不要此字段。
-4. 不要输出 Markdown 代码块。`
+export const SYSTEM_PROMPT = buildSystemPrompt('form')
 
 const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/
 

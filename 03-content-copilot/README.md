@@ -1,21 +1,26 @@
-# 项目③ 表单 Copilot — AI 生成 UI
+# 项目③ 文案 · 表单 Copilot — AI 生成 UI
 
-- **排期**：W2 Day2 启动（2026-12-20）· W3 完成
-- **核心能力**：结构化输出、Prompt 模板、AI 生成 UI
-- **验收标准**：模型输出 JSON 并能渲染成表单，贴合建站 SaaS 业务场景
+- **排期**：W2 Day2 启动（2026-12-20）· W2 Day4 补齐文案能力 · W3 完成
+- **核心能力**：Prompt 模板系统化、结构化输出、文案生成、AI 生成表单
+- **验收标准**：模型输出 JSON 并能渲染成 UI，贴合建站 SaaS 业务场景
 - **技术栈**：Next.js 16 + Vercel AI SDK v7 + Zod 4 + DeepSeek（OpenAI 兼容）
 
-## 当前状态（W2 Day3）
+## 当前状态（W2 Day4）
 
-通用提交闭环已落地：自然语言 → AI 生成表单定义 → 入库拿 `formId` → 前端渲染 → 通用提交端点动态校验 → 落库 → 数据面板。
-生产构建零警告，12 项端到端检查全绿（含必填空 / email 格式 / select 越界 / strict 未定义字段四类拦截、多表单隔离）。
+双能力 Copilot：文案生成与表单生成并列，共用同一套 Prompt 模板骨架与 provider 配置。
 
-方案与设计取舍见 `docs/通用提交闭环设计.md`，复盘见 `../notes/前端转AI应用-W2Day3复盘.md`。
+- **表单链路**（Day3 已验证，本次零回归）：自然语言 → AI 生成表单定义 → 入库拿 `formId` → 前端渲染 → 通用提交端点动态校验 → 落库 → 数据面板。
+- **文案链路**（Day4 新增）：需求 + 可选业务场景 → 模板组装 → `/api/copy` → 结构化文案 → 落地页首屏预览 + 复制 JSON。
+
+生产构建零警告，真实 API 端到端 14 项检查全绿；W2 Day3 的表单闭环 12 项检查同样通过。
+
+复盘见 `../notes/前端转AI应用-W2Day4复盘.md`；模板层知识点见 `../notes/AI知识点-Prompt模板工程化.md`；提交闭环设计见 `docs/通用提交闭环设计.md`。
 
 ## 接口
 
 | 方法 | 路径 | 职责 |
 |---|---|---|
+| POST | `/api/copy` | 生成结构化文案（headline / subheadline / benefits / cta） |
 | POST | `/api/generate` | 生成表单定义并入库，返回 `formId` |
 | GET | `/api/forms` | 表单定义列表 |
 | GET | `/api/forms/:id` | 单个表单定义（刷新后重新渲染） |
@@ -32,7 +37,7 @@ npm install
 npm run dev                  # http://localhost:3100
 ```
 
-## 核心设计：JSON mode 下 schema 是「验证器」不是「生成器」
+## 核心设计一：JSON mode 下 schema 是「验证器」不是「生成器」
 
 这是 W2 Day2 实测得出的关键认知，决定了整个实现方式。
 
@@ -50,22 +55,35 @@ DeepSeek 走 `@ai-sdk/openai-compatible` 的 **JSON mode**（`supportsStructured
 3. system prompt 给出精确 JSON 样例 + 字段规则 → 连续 3 次输出结构完全一致 → 全部通过
 4. `warnings` 每次都带 `JSON response format schema is only supported with structuredOutputs` — SDK 在明确告知 schema 未下发，属预期行为
 
+## 核心设计二：Prompt 模板层（W2 Day4）
+
+`lib/prompt-template.ts` 把 prompt 拆成四层：**角色 + 通用纪律 + 场景 + 输出契约**。
+表单与文案只切换角色与契约两层，通用纪律只维护一份，因此新增文案能力时表单零回归。
+
+`buildSystemPrompt()` 是纯函数，便于快照测试；`buildUserPrompt()` 统一处理 DeepSeek 要求 prompt 含 `json` 字样的怪癖。
+本机 `ai@7.1.15` 同时接受 `system` 与 `instructions`，沿用已验证的 `system` 调用方式。
+
 ## 踩坑清单
 
 | 现象 | 根因 | 修复 |
 |---|---|---|
 | `Authentication Fails (governor)` | `dotenv/config` 默认只读 `.env`，密钥在 `.env.local` | `dotenv.config({ path: '.env.local' })` |
-| `Prompt must contain the word 'json'...` | DeepSeek JSON mode 强制要求 prompt 含 `json` 字样 | prompt 加「以 JSON 格式输出」 |
+| `Prompt must contain the word 'json'...` | DeepSeek JSON mode 强制要求 prompt 含 `json` 字样 | `buildUserPrompt()` 统一加「以 JSON 格式」 |
 | `No object generated: response did not match schema` | schema 未发给模型，模型自由发挥导致结构漂移 | system prompt 钉死 JSON 样例与字段规则 |
 | 构建报 `Unterminated string constant` | JSX 属性开头半角引号、结尾全角 `"` | 统一半角引号 |
 | 构建报 `maxTokens does not exist` | v7 参数改名为 `maxOutputTokens` | 用 `maxOutputTokens` |
 | 构建报 `unknown not assignable to ReactNode` | state 类型 `unknown` 不能作 JSX 条件 | 改为具体类型 `Form \| null` |
+| `tsc` 报 TS1005: `}` expected | 重写页面时三元分支结尾误写 `))}`，多一个右括号 | 改为 `)}`；构建前先跑 `npx tsc --noEmit` |
 
 ## 目录
 
+- `lib/prompt-template.ts` — 四层可组合 Prompt 模板，表单与文案共用骨架
+- `lib/ai.ts` — 共享 provider 与模型解析，两处 API 单一配置源
+- `lib/copy-contract.ts` — 文案 Zod 契约与 normalize 兜底
 - `lib/form-contract.ts` — 共用契约：生成 schema、持久化 schema、key 规范化、动态提交校验
 - `lib/store.ts` — 本地 JSON 存储层（队列串行化、原子写、ID 生成）
-- `app/api/generate/schema.ts` — 历史路径的再导出，契约本体已迁到 `lib/form-contract.ts`
+- `app/api/copy/route.ts` — 文案生成端点
 - `app/api/generate/route.ts` — `generateText + Output.object` 服务端调用，生成后入库
+- `app/api/generate/schema.ts` — 历史路径的再导出，契约本体已迁到 `lib/form-contract.ts`
 - `app/api/forms/**` — 定义查询与通用提交端点
-- `app/page.tsx` — 生成、渲染、提交、回执、数据面板、按 formId 重新加载
+- `app/page.tsx` — 双能力标签页；表单生成/渲染/提交/数据面板，文案生成/预览/复制 JSON

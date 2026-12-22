@@ -1,21 +1,11 @@
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { generateText, Output } from 'ai'
 
+import { deepseek, MODEL } from '@/lib/ai'
 import { normalizeGeneratedForm, SYSTEM_PROMPT, formSchema } from './schema'
 import { newId, saveForm } from '@/lib/store'
 import type { FormDefinition } from '@/lib/form-contract'
 
 export const runtime = 'nodejs'
-
-/** 与 W2 Day1 同款 provider：OpenAI 兼容协议，密钥只在服务端。 */
-const deepseek = createOpenAICompatible({
-  name: 'deepseek',
-  baseURL: 'https://api.deepseek.com',
-  apiKey: process.env.DEEPSEEK_API_KEY,
-  includeUsage: true,
-})
-
-const MODEL = process.env.AI_MODEL?.split(':')[1] ?? 'deepseek-chat'
 
 export async function POST(req: Request) {
   try {

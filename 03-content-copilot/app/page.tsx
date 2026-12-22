@@ -3,11 +3,18 @@
 import { useState } from 'react'
 
 import type { FormDefinition, Submission } from '@/lib/form-contract'
+import type { GeneratedCopy } from '@/lib/copy-contract'
 
-const EXAMPLES = [
+const FORM_EXAMPLES = [
   '为瑜伽馆生成「体验课预约」表单，含姓名、邮箱、课程类型下拉、备注',
   '为电商生成「商品售后申请」表单，含订单号、商品类型、问题描述、图片说明',
   '为 SaaS 生成「试用申请」表单，含公司名称、工作邮箱、团队规模、使用场景',
+]
+
+const COPY_EXAMPLES = [
+  '为瑜伽馆写官网首页文案，突出体验课与私教，面向都市白领',
+  '为电商售后系统写落地页文案，强调响应快、流程透明',
+  '为 SaaS 试用申请页写文案，面向中小企业主，突出零门槛接入',
 ]
 
 function messageOf(data: unknown, fallback: string): string {
@@ -96,7 +103,39 @@ function FormPreview({
   )
 }
 
+/** 把结构化文案渲染成落地页首屏的样子，验证「JSON 能直接变 UI」。 */
+function CopyPreview({ copy }: { copy: GeneratedCopy }) {
+  return (
+    <div className="copy-preview">
+      <div className="copy-label">主标题</div>
+      <h3>{copy.headline}</h3>
+      <div className="copy-label">副标题</div>
+      <p className="copy-sub">{copy.subheadline}</p>
+      <div className="copy-label">核心卖点</div>
+      <ul className="copy-benefits">
+        {copy.benefits.map((item, index) => (
+          <li key={index}>{item}</li>
+        ))}
+      </ul>
+      <div className="copy-label">行动号召</div>
+      <button type="button" className="copy-cta">{copy.cta}</button>
+    </div>
+  )
+}
+
 export default function Page() {
+  const [mode, setMode] = useState<'copy' | 'form'>('copy')
+
+  // 文案生成状态
+  const [copyPrompt, setCopyPrompt] = useState('')
+  const [scene, setScene] = useState('')
+  const [copy, setCopy] = useState<GeneratedCopy | null>(null)
+  const [copyUsage, setCopyUsage] = useState<Record<string, unknown> | null>(null)
+  const [copyLoading, setCopyLoading] = useState(false)
+  const [copyError, setCopyError] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  // 表单生成与提交状态（W2 Day3 全链路，保持不变）
   const [prompt, setPrompt] = useState('')
   const [definition, setDefinition] = useState<FormDefinition | null>(null)
   const [raw, setRaw] = useState<FormDefinition | null>(null)
@@ -111,6 +150,40 @@ export default function Page() {
 
   const [lookupId, setLookupId] = useState('')
   const [lookupError, setLookupError] = useState('')
+
+  async function generateCopy(text: string) {
+    if (!text.trim()) return
+    setCopyLoading(true)
+    setCopyError('')
+    setCopy(null)
+    setCopied(false)
+    try {
+      const res = await fetch('/api/copy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text, scene }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(messageOf(data, '生成失败'))
+      setCopy(data.copy)
+      setCopyUsage(data.usage)
+    } catch (e) {
+      setCopyError(e instanceof Error ? e.message : '生成失败')
+    } finally {
+      setCopyLoading(false)
+    }
+  }
+
+  async function copyJson() {
+    if (!copy) return
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(copy, null, 2))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setCopyError('复制失败，请在下方 JSON 中手动选择')
+    }
+  }
 
   async function generate(text: string) {
     if (!text.trim()) return
@@ -194,103 +267,174 @@ export default function Page() {
   return (
     <div className="wrap">
       <header>
-        <h1>表单 Copilot</h1>
-        <p>自然语言 → AI 生成表单定义 → 入库 → 通用提交端点 → 数据面板 · W2 Day3 通用提交闭环</p>
+        <h1>文案 · 表单 Copilot</h1>
+        <p>同一套 Prompt 模板骨架，两种结构化输出 · W2 Day4 文案生成能力</p>
       </header>
 
-      <section className="panel">
-        <h2>描述你要的表单</h2>
-        <div className="input-row">
-          <textarea
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="例如：为健身房生成会员注册表单，含姓名、手机号、健身目标等"
-          />
-          <button onClick={() => generate(prompt)} disabled={loading || !prompt.trim()}>
-            {loading ? '生成中…' : '生成表单'}
-          </button>
-        </div>
-        <div className="examples">
-          {EXAMPLES.map((ex, i) => (
-            <span key={i} className="chip" onClick={() => { setPrompt(ex); generate(ex) }}>
-              {ex.slice(0, 18)}…
-            </span>
-          ))}
-        </div>
-        {error && <div className="error">生成失败：{error}</div>}
-      </section>
+      <div className="tabs">
+        <button type="button" className={`tab ${mode === 'copy' ? 'active' : ''}`} onClick={() => setMode('copy')}>
+          文案生成
+        </button>
+        <button type="button" className={`tab ${mode === 'form' ? 'active' : ''}`} onClick={() => setMode('form')}>
+          表单生成
+        </button>
+      </div>
 
-      <section className="panel">
-        <h2>表单预览</h2>
-        {definition ? (
-          <FormPreview
-            key={definition.id}
-            form={definition}
-            onSubmit={submit}
-            submitting={submitting}
-          />
-        ) : (
-          <div className="empty">生成后将在这里渲染表单</div>
-        )}
-        {submitError && <div className="error">提交失败：{submitError}</div>}
-        {receipt && (
-          <div className="receipt">
-            提交成功 · 回执 ID：<code>{receipt.id}</code>
-          </div>
-        )}
-        {raw && (
-          <>
-            <details>
-              <summary>查看入库的表单定义 JSON</summary>
-              <pre>{JSON.stringify(raw, null, 2)}</pre>
-            </details>
-            {usage && <div className="meta">Token 用量：{JSON.stringify(usage)}</div>}
-          </>
-        )}
-      </section>
+      {mode === 'copy' ? (
+        <>
+          <section className="panel">
+            <h2>描述你要的文案</h2>
+            <div className="input-row">
+              <textarea
+                value={copyPrompt}
+                onChange={(e) => setCopyPrompt(e.target.value)}
+                placeholder="例如：为瑜伽馆写官网首页文案，突出体验课，面向都市白领"
+              />
+              <button onClick={() => generateCopy(copyPrompt)} disabled={copyLoading || !copyPrompt.trim()}>
+                {copyLoading ? '生成中…' : '生成文案'}
+              </button>
+            </div>
+            <div className="scene-row">
+              <label htmlFor="scene">业务场景（可选，注入模板的上下文层）</label>
+              <input
+                id="scene"
+                value={scene}
+                onChange={(e) => setScene(e.target.value)}
+                placeholder="例如：面向都市白领的瑜伽馆官网首页"
+              />
+            </div>
+            <div className="examples">
+              {COPY_EXAMPLES.map((ex, i) => (
+                <span key={i} className="chip" onClick={() => { setCopyPrompt(ex); generateCopy(ex) }}>
+                  {ex.slice(0, 18)}…
+                </span>
+              ))}
+            </div>
+            {copyError && <div className="error">生成失败：{copyError}</div>}
+          </section>
 
-      <section className="panel">
-        <div className="panel-head">
-          <h2>提交数据（{submissions.length}）</h2>
-          <button className="small-btn" onClick={reloadSubmissions} disabled={!definition}>
-            刷新数据
-          </button>
-        </div>
-        <table className="data-table">
-          <thead>
-            <tr><th>提交时间</th><th>数据</th><th>提交 ID</th></tr>
-          </thead>
-          <tbody>
-            {submissions.length ? (
-              submissions.map((item) => (
-                <tr key={item.id}>
-                  <td>{new Date(item.submittedAt).toLocaleString('zh-CN')}</td>
-                  <td><code>{JSON.stringify(item.data)}</code></td>
-                  <td><code>{item.id}</code></td>
-                </tr>
-              ))
+          <section className="panel">
+            <div className="panel-head">
+              <h2>文案预览</h2>
+              {copy && (
+                <button type="button" className="small-btn" onClick={copyJson}>
+                  {copied ? '已复制' : '复制 JSON'}
+                </button>
+              )}
+            </div>
+            {copy ? (
+              <CopyPreview copy={copy} />
             ) : (
-              <tr><td colSpan={3} className="empty">暂无提交数据</td></tr>
+              <div className="empty">生成后将在这里渲染落地页文案</div>
             )}
-          </tbody>
-        </table>
-      </section>
+            {copy && (
+              <>
+                <details>
+                  <summary>查看结构化输出 JSON</summary>
+                  <pre>{JSON.stringify(copy, null, 2)}</pre>
+                </details>
+                {copyUsage && <div className="meta">Token 用量：{JSON.stringify(copyUsage)}</div>}
+              </>
+            )}
+          </section>
+        </>
+      ) : (
+        <>
+          <section className="panel">
+            <h2>描述你要的表单</h2>
+            <div className="input-row">
+              <textarea
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="例如：为健身房生成会员注册表单，含姓名、手机号、健身目标等"
+              />
+              <button onClick={() => generate(prompt)} disabled={loading || !prompt.trim()}>
+                {loading ? '生成中…' : '生成表单'}
+              </button>
+            </div>
+            <div className="examples">
+              {FORM_EXAMPLES.map((ex, i) => (
+                <span key={i} className="chip" onClick={() => { setPrompt(ex); generate(ex) }}>
+                  {ex.slice(0, 18)}…
+                </span>
+              ))}
+            </div>
+            {error && <div className="error">生成失败：{error}</div>}
+          </section>
 
-      <section className="panel">
-        <h2>按 formId 重新加载（验证持久化）</h2>
-        <div className="lookup-row">
-          <input
-            value={lookupId}
-            onChange={(e) => setLookupId(e.target.value)}
-            placeholder="粘贴生成时返回的 formId"
-          />
-          <button className="small-btn" onClick={loadById} disabled={!lookupId.trim()}>
-            加载表单
-          </button>
-        </div>
-        {lookupError && <div className="error">加载失败：{lookupError}</div>}
-        <div className="meta">刷新页面后仍可用这个 formId 取回定义与提交记录。</div>
-      </section>
+          <section className="panel">
+            <h2>表单预览</h2>
+            {definition ? (
+              <FormPreview
+                key={definition.id}
+                form={definition}
+                onSubmit={submit}
+                submitting={submitting}
+              />
+            ) : (
+              <div className="empty">生成后将在这里渲染表单</div>
+            )}
+            {submitError && <div className="error">提交失败：{submitError}</div>}
+            {receipt && (
+              <div className="receipt">
+                提交成功 · 回执 ID：<code>{receipt.id}</code>
+              </div>
+            )}
+            {raw && (
+              <>
+                <details>
+                  <summary>查看入库的表单定义 JSON</summary>
+                  <pre>{JSON.stringify(raw, null, 2)}</pre>
+                </details>
+                {usage && <div className="meta">Token 用量：{JSON.stringify(usage)}</div>}
+              </>
+            )}
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2>提交数据（{submissions.length}）</h2>
+              <button className="small-btn" onClick={reloadSubmissions} disabled={!definition}>
+                刷新数据
+              </button>
+            </div>
+            <table className="data-table">
+              <thead>
+                <tr><th>提交时间</th><th>数据</th><th>提交 ID</th></tr>
+              </thead>
+              <tbody>
+                {submissions.length ? (
+                  submissions.map((item) => (
+                    <tr key={item.id}>
+                      <td>{new Date(item.submittedAt).toLocaleString('zh-CN')}</td>
+                      <td><code>{JSON.stringify(item.data)}</code></td>
+                      <td><code>{item.id}</code></td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr><td colSpan={3} className="empty">暂无提交数据</td></tr>
+                )}
+              </tbody>
+            </table>
+          </section>
+
+          <section className="panel">
+            <h2>按 formId 重新加载（验证持久化）</h2>
+            <div className="lookup-row">
+              <input
+                value={lookupId}
+                onChange={(e) => setLookupId(e.target.value)}
+                placeholder="粘贴生成时返回的 formId"
+              />
+              <button className="small-btn" onClick={loadById} disabled={!lookupId.trim()}>
+                加载表单
+              </button>
+            </div>
+            {lookupError && <div className="error">加载失败：{lookupError}</div>}
+            <div className="meta">刷新页面后仍可用这个 formId 取回定义与提交记录。</div>
+          </section>
+        </>
+      )}
     </div>
   )
 }
