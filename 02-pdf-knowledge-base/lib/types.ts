@@ -1,0 +1,67 @@
+/** W3 Day1：文档解析、分块与向量化共用的领域类型 */
+
+export interface PageText {
+  /** 从 1 开始的页码 */
+  page: number
+  text: string
+}
+
+export interface ParseStats {
+  totalPages: number
+  nonEmptyPages: number
+  chars: number
+  parseMs: number
+}
+
+export interface ChunkOptions {
+  /** 单块目标字符上限 */
+  size: number
+  /** 相邻块重叠字符数 */
+  overlap: number
+}
+
+export interface Chunk {
+  id: string
+  index: number
+  /** 块来源页码（1-based），逐页切块保证引用可定位 */
+  page: number
+  text: string
+  chars: number
+}
+
+export interface ChunkStats extends ChunkOptions {
+  count: number
+  minChars: number
+  maxChars: number
+  avgChars: number
+  chunkMs: number
+}
+
+export interface EmbeddedChunk extends Chunk {
+  vector: number[]
+}
+
+export interface EmbeddingInfo {
+  provider: 'local' | 'openai-compatible'
+  model: string
+  dimension: number
+}
+
+export interface IndexState {
+  docId: string
+  filename: string
+  createdAt: string
+  pages: ParseStats
+  chunks: ChunkStats
+  embedding: EmbeddingInfo
+  embedMs: number
+  items: EmbeddedChunk[]
+}
+
+export interface SearchHit {
+  chunkId: string
+  index: number
+  page: number
+  text: string
+  score: number
+}
