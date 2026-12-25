@@ -1,0 +1,82 @@
+[
+  {
+    "id": "Q01",
+    "question": "扫描件 PDF 为什么抽不出文字，该怎么处理？",
+    "relevantPages": [2],
+    "note": "解析陷阱：扫描件本质是图片，需先 OCR"
+  },
+  {
+    "id": "Q02",
+    "question": "为什么不建议把所有页合并成大字符串再切块？",
+    "relevantPages": [2],
+    "note": "逐页抽取才能标注来源页码，保证引用可定位"
+  },
+  {
+    "id": "Q03",
+    "question": "unpdf 在什么环境下运行，为什么适合 Next.js 服务端？",
+    "relevantPages": [2],
+    "note": "跨运行时封装，无需配置 worker 文件"
+  },
+  {
+    "id": "Q04",
+    "question": "中文分块的大小和重叠一般取多少比较合适？",
+    "relevantPages": [3],
+    "note": "200–500 字，重叠取 10%–20%"
+  },
+  {
+    "id": "Q05",
+    "question": "递归分隔符切块优先在哪些位置断开？",
+    "relevantPages": [3],
+    "note": "双换行、单换行、标点，最后才按字符硬切"
+  },
+  {
+    "id": "Q06",
+    "question": "把块大小从 320 降到 160 会带来什么变化？",
+    "relevantPages": [3],
+    "note": "实验记录：块数约翻倍、向量化耗时线性增加"
+  },
+  {
+    "id": "Q07",
+    "question": "bge-small-zh-v1.5 输出多少维，为什么要做 L2 归一化？",
+    "relevantPages": [4],
+    "note": "512 维；归一化后余弦相似度等价于点积"
+  },
+  {
+    "id": "Q08",
+    "question": "本地 Embedding 如何切换到云端接口而不改业务代码？",
+    "relevantPages": [4],
+    "note": "通过 EMBEDDING_PROVIDER 环境变量切换"
+  },
+  {
+    "id": "Q09",
+    "question": "接大模型之前怎么判断检索结果是否可靠？",
+    "relevantPages": [4],
+    "note": "余弦相似度自检，先看 Top-K 页码与分数"
+  },
+  {
+    "id": "Q10",
+    "question": "离线入库和在线问答各自包含哪些环节？",
+    "relevantPages": [1],
+    "note": "跨页主题：离线 5 步、在线 5 步"
+  },
+  {
+    "id": "Q11",
+    "question": "RAG 怎样降低幻觉又避免私有资料被用于训练？",
+    "relevantPages": [1],
+    "note": "引入外部文档使答案有据可查，避免训练"
+  },
+  {
+    "id": "Q12",
+    "question": "React 表单的受控组件如何做防抖校验？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "文档外问题，用于检验低分拒答保护"
+  },
+  {
+    "id": "Q13",
+    "question": "如何配置 Kubernetes 的 HorizontalPodAutoscaler？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "文档外问题，用于检验低分拒答保护"
+  }
+]

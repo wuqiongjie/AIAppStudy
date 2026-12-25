@@ -53,3 +53,30 @@ button.ghost:disabled { color: #8f959e; }
 .hit p { margin: 0; font-size: 13px; white-space: pre-wrap; }
 .empty { color: #8f959e; text-align: center; padding: 32px 0; font-size: 14px; }
 .hint { font-size: 12px; color: #8f959e; margin-top: 10px; }
+
+/* W3 Day2：带引用问答与召回评测 */
+.answer-box { margin-top: 16px; border: 1px solid #dfe6ff; background: #fafbff; border-radius: 10px; padding: 16px; }
+.answer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.meta { font-size: 12px; color: #8f959e; }
+.answer-text { font-size: 14px; line-height: 1.8; white-space: pre-wrap; word-break: break-word; color: #1f2329; }
+.cite-title { font-size: 12px; font-weight: 600; color: #646a73; margin: 16px 0 4px; }
+.eval-controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.eval-controls label { font-size: 12px; color: #646a73; display: inline-flex; align-items: center; gap: 6px; }
+.eval-controls select, .eval-controls input { height: 34px; border: 1px solid #dcdfe6; border-radius: 6px; padding: 0 8px; font-size: 13px; background: #fff; }
+.eval-controls input { width: 74px; }
+.eval-controls .hint { margin-top: 0; }
+.eval-stats { grid-template-columns: repeat(6, 1fr); margin-top: 16px; }
+.eval-controls .check-label input { width: auto; height: auto; accent-color: #3370ff; }
+.refusal-box { margin-top: 16px; border: 1px solid #e5e6eb; border-radius: 8px; padding: 12px 14px; background: #fafbfc; }
+.refusal-line { display: flex; gap: 10px; font-size: 12px; color: #646a73; margin-top: 6px; align-items: baseline; }
+.refusal-line .pass { color: #007a54; font-weight: 600; white-space: nowrap; }
+.refusal-line .fail { color: #d93026; font-weight: 600; white-space: nowrap; }
+.table-wrap { overflow-x: auto; margin-top: 16px; }
+.eval-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.eval-table th, .eval-table td { border: 1px solid #e5e6eb; padding: 8px 10px; text-align: left; vertical-align: top; }
+.eval-table th { background: #f7f8fa; color: #646a73; font-weight: 600; white-space: nowrap; }
+.eval-table td:nth-child(2) { min-width: 220px; }
+.eval-table td:nth-child(4) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #646a73; }
+.eval-table .note { color: #8f959e; font-size: 11px; margin-top: 2px; }
+.eval-table .negative-row { background: #fffaf5; }
+@media (max-width: 900px) { .stats, .eval-stats { grid-template-columns: repeat(2, 1fr); } }

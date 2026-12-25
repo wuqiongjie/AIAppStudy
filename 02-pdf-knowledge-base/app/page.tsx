@@ -34,6 +34,57 @@ interface Hit {
   score: number
 }
 
+interface Citation extends Hit {
+  number: number
+}
+
+interface AskResult {
+  question: string
+  answer: string
+  citations: Citation[]
+  hits: Hit[]
+  model: string
+  usage: { promptTokens: number; completionTokens: number; totalTokens: number }
+  timings: { retrieveMs: number; generateMs: number; totalMs: number }
+}
+
+interface EvalRow {
+  id: string
+  question: string
+  note: string
+  expectedPages: number[]
+  negative: boolean
+  hit: boolean | null
+  recall: number | null
+  precision: number | null
+  reciprocalRank: number | null
+  firstRelevantRank: number | null
+  retrievedPages: { page: number; score: number }[]
+  top1Score: number
+  rejected?: boolean
+}
+
+interface EvalReport {
+  summary: {
+    topK: number
+    threshold: number
+    total: number
+    positive: number
+    negative: number
+    hitAtK: number
+    recallAtK: number
+    precisionAtK: number
+    mrrAtK: number
+    negativeRejected: number
+  }
+  rows: EvalRow[]
+  refusalByPrompt?: {
+    passed: number
+    total: number
+    details: { id: string; passed: boolean; answerPreview: string }[]
+  }
+}
+
 export default function Home() {
   const [file, setFile] = useState<File | null>(null)
   const [size, setSize] = useState(320)
@@ -45,6 +96,17 @@ export default function Home() {
   const [query, setQuery] = useState('')
   const [topK, setTopK] = useState(3)
   const [hits, setHits] = useState<Hit[] | null>(null)
+
+  const [question, setQuestion] = useState('')
+  const [askTopK, setAskTopK] = useState(3)
+  const [askBusy, setAskBusy] = useState(false)
+  const [askResult, setAskResult] = useState<AskResult | null>(null)
+
+  const [evalTopK, setEvalTopK] = useState(3)
+  const [evalThreshold, setEvalThreshold] = useState(0.55)
+  const [checkRefusal, setCheckRefusal] = useState(true)
+  const [evalBusy, setEvalBusy] = useState(false)
+  const [evalReport, setEvalReport] = useState<EvalReport | null>(null)
 
   useEffect(() => {
     fetch('/api/index')
@@ -65,6 +127,8 @@ export default function Home() {
     setError('')
     setStatus('正在解析 PDF、分块并计算向量（首次加载本地模型约需 15–30 秒）…')
     setHits(null)
+    setAskResult(null)
+    setEvalReport(null)
     try {
       const form = new FormData()
       form.append('file', file)
@@ -103,13 +167,53 @@ export default function Home() {
     }
   }
 
+  async function handleAsk() {
+    if (!question.trim()) return setError('请输入问题')
+    setAskBusy(true)
+    setError('')
+    setAskResult(null)
+    try {
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, topK: askTopK }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? '问答失败')
+      setAskResult(data as AskResult)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setAskBusy(false)
+    }
+  }
+
+  async function handleEval() {
+    setEvalBusy(true)
+    setError('')
+    try {
+      const res = await fetch('/api/eval', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topK: evalTopK, threshold: evalThreshold, checkRefusal }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? '评测失败')
+      setEvalReport(data.report as EvalReport)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setEvalBusy(false)
+    }
+  }
+
   const items = result?.items ?? []
 
   return (
     <div className="wrap">
       <header>
-        <h1>项目② PDF 知识库问答 · W3 Day1</h1>
-        <p>解析 → 分块 → Embedding 三段管线已打通；当前页面提供分块与语义相似度自检，问答生成将在 W4 接入</p>
+        <h1>项目② PDF 知识库问答 · W3 Day2</h1>
+        <p>离线入库 → 向量召回 → 带引用生成 → 召回评测；同一分块粒度与向量空间贯穿两条链路</p>
       </header>
 
       <section className="panel">
@@ -166,7 +270,7 @@ export default function Home() {
           <section className="panel">
             <div className="panel-head">
               <h2>3. 分块预览</h2>
-              <button className="ghost" onClick={() => { setResult(null); setHits(null) }}>收起</button>
+              <button className="ghost" onClick={() => { setResult(null); setHits(null); setAskResult(null); setEvalReport(null) }}>收起</button>
             </div>
             <div className="chunk-list">
               {items.map((c) => (
@@ -214,6 +318,117 @@ export default function Home() {
                   </div>
                 ))}
               </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2>5. 带引用问答（向量召回 → DeepSeek）</h2>
+              <span className="stage-tag">RAG 在线链路</span>
+            </div>
+            <div className="search-row">
+              <input
+                type="text"
+                placeholder="基于当前 PDF 提问，答案按 [n] 标注引用来源"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleAsk() }}
+              />
+              <select value={askTopK} onChange={(e) => setAskTopK(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>Top {n}</option>)}
+              </select>
+              <button onClick={handleAsk} disabled={askBusy}>{askBusy ? '生成中…' : '提问'}</button>
+            </div>
+            {askResult && (
+              <div className="answer-box">
+                <div className="answer-head">
+                  <span className="stage-tag">{askResult.model}</span>
+                  <span className="meta">
+                    召回 {askResult.timings.retrieveMs} ms · 生成 {askResult.timings.generateMs} ms ·
+                    合计 {askResult.timings.totalMs} ms · tokens {askResult.usage.totalTokens}
+                  </span>
+                </div>
+                <div className="answer-text">{askResult.answer}</div>
+                <div className="cite-title">引用来源（{askResult.citations.length} 处）</div>
+                {askResult.citations.length === 0 ? (
+                  <div className="hint">模型未引用任何资料编号，请核对是否触发了「资料中未提及」</div>
+                ) : (
+                  askResult.citations.map((c) => (
+                    <div className="hit" key={`cite-${c.number}`}>
+                      <div className="hit-head">
+                        <span><span className="badge">[{c.number}]</span> 第 {c.page} 页 · {c.chunkId}</span>
+                        <span className="score">相似度 {c.score.toFixed(4)}</span>
+                      </div>
+                      <p>{c.text}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2>6. 最小召回评测集</h2>
+              <span className="stage-tag">Hit@K · Recall@K · MRR@K</span>
+            </div>
+            <div className="eval-controls">
+              <label>Top K
+                <select value={evalTopK} onChange={(e) => setEvalTopK(Number(e.target.value))}>
+                  {[1, 3, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+              <label>分数阈值
+                <input type="number" step="0.01" min="0" max="1" value={evalThreshold} onChange={(e) => setEvalThreshold(Number(e.target.value))} />
+              </label>
+              <label className="check-label"><input type="checkbox" checked={checkRefusal} onChange={(e) => setCheckRefusal(e.target.checked)} /> 抽检模型拒答</label>
+              <button onClick={handleEval} disabled={evalBusy}>{evalBusy ? '评测中…' : '运行评测'}</button>
+              <span className="hint">11 条正样本 + 2 条负样本；批量向量化一次算完，模型拒答仅调用负样本</span>
+            </div>
+            {evalReport && (
+              <>
+                <div className="stats eval-stats">
+                  <div className="stat"><div className="k">Hit@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.hitAtK.toFixed(3)}</div><div className="sub">至少命中 1 个相关页</div></div>
+                  <div className="stat"><div className="k">Recall@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.recallAtK.toFixed(3)}</div><div className="sub">相关页覆盖率</div></div>
+                  <div className="stat"><div className="k">Precision@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.precisionAtK.toFixed(3)}</div><div className="sub">Top-K 相关块占比</div></div>
+                  <div className="stat"><div className="k">MRR@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.mrrAtK.toFixed(3)}</div><div className="sub">首个相关结果排名倒数</div></div>
+                  <div className="stat"><div className="k">阈值拒答</div><div className="v">{evalReport.summary.negativeRejected} / {evalReport.summary.negative}</div><div className="sub">Top-1 &lt; {evalReport.summary.threshold}</div></div>
+                  {evalReport.refusalByPrompt && (
+                    <div className="stat"><div className="k">模型拒答</div><div className="v">{evalReport.refusalByPrompt.passed} / {evalReport.refusalByPrompt.total}</div><div className="sub">Prompt 约束 · 负样本抽检</div></div>
+                  )}
+                </div>
+                <div className="table-wrap">
+                  <table className="eval-table">
+                    <thead>
+                      <tr><th>ID</th><th>问题</th><th>期望页</th><th>召回页（分数）</th><th>Hit</th><th>Recall</th><th>RR</th></tr>
+                    </thead>
+                    <tbody>
+                      {evalReport.rows.map((r) => (
+                        <tr key={r.id} className={r.negative ? 'negative-row' : ''}>
+                          <td>{r.id}</td>
+                          <td>{r.question}<div className="note">{r.note}</div></td>
+                          <td>{r.negative ? '无（拒答）' : r.expectedPages.join(', ')}</td>
+                          <td>{r.retrievedPages.map((p) => `P${p.page}(${p.score.toFixed(3)})`).join(' · ')}</td>
+                          <td>{r.negative ? (r.rejected ? '拒答 ✓' : '误召回 ✗') : (r.hit ? '✓' : '✗')}</td>
+                          <td>{r.recall === null ? '—' : r.recall.toFixed(2)}</td>
+                          <td>{r.reciprocalRank === null ? '—' : r.reciprocalRank.toFixed(2)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {evalReport.refusalByPrompt && (
+                  <div className="refusal-box">
+                    <div className="cite-title">负样本模型拒答抽检（对照：余弦分数本身不足以区分文档外问题）</div>
+                    {evalReport.refusalByPrompt.details.map((d) => (
+                      <div className="refusal-line" key={d.id}>
+                        <span className={d.passed ? 'pass' : 'fail'}>{d.id} {d.passed ? '✓ 已拒答' : '✗ 未拒答'}</span>
+                        <span>{d.answerPreview}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </section>
         </>

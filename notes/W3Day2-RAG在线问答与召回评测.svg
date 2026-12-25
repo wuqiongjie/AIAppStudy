@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 620" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2329">W3 Day2：RAG 在线带引用问答与召回评测</text>
+  <text x="340" y="52" text-anchor="middle" font-size="12" fill="#8f959e">召回 → 上下文拼装 → 带引用生成 → 指标闭环，页码贯穿两条链路</text>
+
+  <rect x="40" y="68" width="600" height="44" rx="8" fill="#f7f8fa" stroke="#dcdfe6" stroke-width="0.8"/>
+  <text x="55" y="88" font-size="12" font-weight="600" fill="#1f2329">离线产物：data/index.json（W3 Day1）</text>
+  <text x="55" y="103" font-size="10" fill="#646a73">7 块 × 512 维归一化向量 · 每块带页码与稳定 id；与在线检索共享同一向量空间</text>
+
+  <line x1="340" y1="112" x2="340" y2="140" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="144" width="600" height="66" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="60" y="166" font-size="12" font-weight="600" fill="#2455c7">① 向量召回 · lib/retrieval.ts → /api/ask</text>
+  <text x="60" y="186" font-size="11" fill="#1f2329">问题 → 本地 bge-small-zh-v1.5 → 余弦相似度 Top-K（默认 3），校验模型与索引维度一致</text>
+  <text x="60" y="202" font-size="10" fill="#646a73">检索与生成耗时分开计时；retrieveQueries 支持整批评测集一次向量化</text>
+
+  <line x1="340" y1="210" x2="340" y2="238" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="242" width="600" height="66" rx="10" fill="#e8f5f0" stroke="#00a870" stroke-width="0.8"/>
+  <text x="60" y="264" font-size="12" font-weight="600" fill="#007a54">② 上下文拼装 · lib/rag.ts buildContext</text>
+  <text x="60" y="284" font-size="11" fill="#1f2329">[1] 第 X 页：…  [2] 第 Y 页：…  [3] 第 Z 页：…（总长上限 2400 字）</text>
+  <text x="60" y="300" font-size="10" fill="#646a73">编号与 hits 下标一一对应；页码随编号进入 Prompt，让模型能定位出处</text>
+
+  <line x1="340" y1="308" x2="340" y2="336" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="340" width="600" height="72" rx="10" fill="#fff3e0" stroke="#f5b800" stroke-width="0.8"/>
+  <text x="60" y="362" font-size="12" font-weight="600" fill="#8a5a00">③ 带引用生成 · DeepSeek chat/completions</text>
+  <text x="60" y="382" font-size="11" fill="#1f2329">SYSTEM_PROMPT 三条硬约束：只依参考资料 · 每个结论标 [n] · 不足时答「资料中未提及」</text>
+  <text x="60" y="398" font-size="10" fill="#646a73">temperature=0.2 · 45s 超时 · request.signal 透传中止 · 错误码归一化为中文提示</text>
+
+  <line x1="340" y1="412" x2="340" y2="440" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="444" width="290" height="52" rx="8" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.5"/>
+  <text x="185" y="464" text-anchor="middle" font-size="12" font-weight="600" fill="#2455c7">④ 引用回链 parseCitations</text>
+  <text x="185" y="482" text-anchor="middle" font-size="10" fill="#646a73">提取 [n] → 高亮页码、分数与原文块</text>
+
+  <rect x="350" y="444" width="290" height="52" rx="8" fill="#f7f8fa" stroke="#dcdfe6" stroke-width="0.5"/>
+  <text x="495" y="464" text-anchor="middle" font-size="12" font-weight="600" fill="#1f2329">token 与耗时透出</text>
+  <text x="495" y="482" text-anchor="middle" font-size="10" fill="#646a73">retrieveMs / generateMs / totalMs</text>
+
+  <line x1="340" y1="496" x2="340" y2="522" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="526" width="600" height="66" rx="10" fill="#fff5f0" stroke="#e8703a" stroke-width="0.8"/>
+  <text x="60" y="548" font-size="12" font-weight="600" fill="#a34816">旁路评测 · /api/eval + data/eval-set.json（11 正 + 2 负）</text>
+  <text x="60" y="568" font-size="11" fill="#1f2329">Hit@3 / Recall@3 / Precision@3 / MRR@3 + 阈值拒答 + 负样本模型拒答抽检</text>
+  <text x="60" y="584" font-size="10" fill="#646a73">实测 Hit@3=1.000、Recall@3=1.000、MRR@3=0.939；分数阈值 0.55 拒答 2/2，模型拒答 2/2</text>
+
+  <rect x="40" y="598" width="600" height="18" rx="4" fill="#f2f3f5"/>
+  <text x="52" y="611" font-size="10" font-weight="500" fill="#1f2329">核心发现：余弦分数在中文文档上基线偏高（0.50+），单靠分数阈值无法可靠拒答，需靠 Prompt 约束与 W4 重排校准</text>
+</svg>

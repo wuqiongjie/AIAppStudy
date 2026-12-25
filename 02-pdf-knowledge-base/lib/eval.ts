@@ -1,0 +1,130 @@
+import type { SearchHit } from './types'
+
+export interface EvalCase {
+  id: string
+  question: string
+  relevantPages: number[]
+  negative?: boolean
+  note?: string
+}
+
+export interface EvalRow {
+  id: string
+  question: string
+  note: string
+  expectedPages: number[]
+  negative: boolean
+  hit: boolean | null
+  recall: number | null
+  precision: number | null
+  reciprocalRank: number | null
+  firstRelevantRank: number | null
+  retrievedPages: { page: number; score: number }[]
+  top1Score: number
+  rejected?: boolean
+}
+
+export interface EvalSummary {
+  topK: number
+  threshold: number
+  total: number
+  positive: number
+  negative: number
+  hitAtK: number
+  recallAtK: number
+  precisionAtK: number
+  mrrAtK: number
+  negativeRejected: number
+}
+
+export interface EvalReport {
+  summary: EvalSummary
+  rows: EvalRow[]
+  /** 可选的负样本模型拒答抽检结果，与分数阈值拒答形成对照 */
+  refusalByPrompt?: {
+    passed: number
+    total: number
+    details: { id: string; passed: boolean; answerPreview: string }[]
+  }
+}
+
+const round = (n: number) => Number(n.toFixed(4))
+
+/**
+ * 最小召回评测集计算：
+ * - Hit@K：Top-K 中是否至少命中一个相关页
+ * - Recall@K：相关页被 Top-K 覆盖的比例（按页，衡量"漏没漏"）
+ * - Precision@K：Top-K 中相关页块的占比（按块，衡量"杂不杂"）
+ * - MRR@K：首个相关结果排名的倒数均值（衡量"排得靠不靠前"）
+ * - 负样本保护：文档外问题的 Top-1 分数低于阈值视为成功拒答
+ */
+export function evaluateRetrieval(
+  cases: EvalCase[],
+  results: SearchHit[][],
+  topK: number,
+  threshold: number,
+): EvalReport {
+  const rows: EvalRow[] = cases.map((c, i) => {
+    const hits = results[i] ?? []
+    const top1Score = hits[0]?.score ?? 0
+    const retrievedPages = hits.map((h) => ({ page: h.page, score: round(h.score) }))
+
+    if (c.negative || c.relevantPages.length === 0) {
+      return {
+        id: c.id,
+        question: c.question,
+        note: c.note ?? '',
+        expectedPages: [],
+        negative: true,
+        hit: null,
+        recall: null,
+        precision: null,
+        reciprocalRank: null,
+        firstRelevantRank: null,
+        retrievedPages,
+        top1Score: round(top1Score),
+        rejected: top1Score < threshold,
+      }
+    }
+
+    const relevant = new Set(c.relevantPages)
+    const hitPages = new Set(hits.filter((h) => relevant.has(h.page)).map((h) => h.page))
+    const matched = c.relevantPages.filter((p) => hitPages.has(p)).length
+    const firstRank = hits.findIndex((h) => relevant.has(h.page)) + 1
+
+    return {
+      id: c.id,
+      question: c.question,
+      note: c.note ?? '',
+      expectedPages: c.relevantPages,
+      negative: false,
+      hit: matched > 0,
+      recall: round(matched / c.relevantPages.length),
+      precision: round(hits.filter((h) => relevant.has(h.page)).length / Math.max(1, hits.length)),
+      reciprocalRank: firstRank ? round(1 / firstRank) : 0,
+      firstRelevantRank: firstRank || null,
+      retrievedPages,
+      top1Score: round(top1Score),
+    }
+  })
+
+  const positive = rows.filter((r) => !r.negative)
+  const negative = rows.filter((r) => r.negative)
+  const avg = (arr: number[]) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0)
+
+  return {
+    summary: {
+      topK,
+      threshold,
+      total: rows.length,
+      positive: positive.length,
+      negative: negative.length,
+      hitAtK: round(avg(positive.map((r) => (r.hit ? 1 : 0)))),
+      recallAtK: round(avg(positive.map((r) => r.recall ?? 0))),
+      precisionAtK: round(avg(positive.map((r) => r.precision ?? 0))),
+      mrrAtK: round(avg(positive.map((r) => r.reciprocalRank ?? 0))),
+      negativeRejected: negative.filter((r) => r.rejected).length,
+    },
+    rows,
+  }
+}
