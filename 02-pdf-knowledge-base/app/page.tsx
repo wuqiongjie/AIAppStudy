@@ -26,12 +26,24 @@ interface IndexView extends Omit<IngestResult, 'totalMs'> {
   createdAt: string
 }
 
+type Mode = 'dense' | 'bm25' | 'hybrid'
+const MODE_LABEL: Record<Mode, string> = {
+  dense: '稠密向量',
+  bm25: 'BM25 关键词',
+  hybrid: '混合 RRF',
+}
+
 interface Hit {
   chunkId: string
   index: number
   page: number
   text: string
   score: number
+  denseScore?: number
+  denseRank?: number
+  bm25Score?: number
+  bm25Rank?: number
+  rrfScore?: number
 }
 
 interface Citation extends Hit {
@@ -40,6 +52,7 @@ interface Citation extends Hit {
 
 interface AskResult {
   question: string
+  mode: Mode
   answer: string
   citations: Citation[]
   hits: Hit[]
@@ -59,30 +72,62 @@ interface EvalRow {
   precision: number | null
   reciprocalRank: number | null
   firstRelevantRank: number | null
-  retrievedPages: { page: number; score: number }[]
+  retrievedPages: { page: number; score: number; denseScore?: number; bm25Score?: number }[]
   top1Score: number
+  rejectionScore: number
   rejected?: boolean
 }
 
+interface EvalSummary {
+  topK: number
+  threshold: number
+  scoreScale: 'cosine' | 'bm25' | 'rrf'
+  total: number
+  positive: number
+  negative: number
+  hitAtK: number
+  recallAtK: number
+  precisionAtK: number
+  mrrAtK: number
+  negativeRejected: number
+}
+
+interface ComparisonRow {
+  mode: Mode
+  summary: EvalSummary
+  q02FirstRelevantRank: number | null
+}
+
 interface EvalReport {
-  summary: {
-    topK: number
-    threshold: number
-    total: number
-    positive: number
-    negative: number
-    hitAtK: number
-    recallAtK: number
-    precisionAtK: number
-    mrrAtK: number
-    negativeRejected: number
-  }
+  summary: EvalSummary
   rows: EvalRow[]
   refusalByPrompt?: {
     passed: number
     total: number
     details: { id: string; passed: boolean; answerPreview: string }[]
   }
+}
+
+function ModeSelect({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value as Mode)}>
+      {(['hybrid', 'dense', 'bm25'] as Mode[]).map((m) => (
+        <option key={m} value={m}>{MODE_LABEL[m]}</option>
+      ))}
+    </select>
+  )
+}
+
+function hitScoreLabel(h: Hit, mode: Mode): string {
+  if (mode === 'hybrid') {
+    return `RRF ${h.score.toFixed(4)} · 向量 #${h.denseRank ?? '-'} (${h.denseScore?.toFixed(3) ?? '-'}) · BM25 #${h.bm25Rank ?? '-'} (${h.bm25Score?.toFixed(3) ?? '-'})`
+  }
+  return mode === 'dense' ? `余弦 ${h.score.toFixed(4)}` : `BM25 ${h.score.toFixed(4)}`
+}
+
+function barWidth(h: Hit, mode: Mode): string {
+  const raw = mode === 'hybrid' ? (h.denseScore ?? 0) : mode === 'dense' ? h.score : h.score / 5
+  return `${Math.max(0, Math.min(100, raw * 100))}%`
 }
 
 export default function Home() {
@@ -95,18 +140,25 @@ export default function Home() {
   const [result, setResult] = useState<IngestResult | null>(null)
   const [query, setQuery] = useState('')
   const [topK, setTopK] = useState(3)
+  const [searchMode, setSearchMode] = useState<Mode>('hybrid')
+  const [rrfK, setRrfK] = useState(60)
   const [hits, setHits] = useState<Hit[] | null>(null)
 
   const [question, setQuestion] = useState('')
   const [askTopK, setAskTopK] = useState(3)
+  const [askMode, setAskMode] = useState<Mode>('hybrid')
   const [askBusy, setAskBusy] = useState(false)
   const [askResult, setAskResult] = useState<AskResult | null>(null)
 
   const [evalTopK, setEvalTopK] = useState(3)
+  const [evalMode, setEvalMode] = useState<Mode>('hybrid')
   const [evalThreshold, setEvalThreshold] = useState(0.55)
+  const bm25Threshold = 2.0
+  const [compare, setCompare] = useState(true)
   const [checkRefusal, setCheckRefusal] = useState(true)
   const [evalBusy, setEvalBusy] = useState(false)
   const [evalReport, setEvalReport] = useState<EvalReport | null>(null)
+  const [comparison, setComparison] = useState<ComparisonRow[] | null>(null)
 
   useEffect(() => {
     fetch('/api/index')
@@ -129,6 +181,7 @@ export default function Home() {
     setHits(null)
     setAskResult(null)
     setEvalReport(null)
+    setComparison(null)
     try {
       const form = new FormData()
       form.append('file', file)
@@ -155,7 +208,7 @@ export default function Home() {
       const res = await fetch('/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, topK }),
+        body: JSON.stringify({ query, topK, mode: searchMode, rrfK }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '检索失败')
@@ -176,7 +229,7 @@ export default function Home() {
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, topK: askTopK }),
+        body: JSON.stringify({ question, topK: askTopK, mode: askMode }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '问答失败')
@@ -195,11 +248,20 @@ export default function Home() {
       const res = await fetch('/api/eval', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topK: evalTopK, threshold: evalThreshold, checkRefusal }),
+        body: JSON.stringify({
+          topK: evalTopK,
+          mode: evalMode,
+          threshold: evalThreshold,
+          bm25Threshold,
+          checkRefusal,
+          compare,
+          rrfK,
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '评测失败')
       setEvalReport(data.report as EvalReport)
+      setComparison((data.comparison as ComparisonRow[] | undefined) ?? null)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -212,8 +274,8 @@ export default function Home() {
   return (
     <div className="wrap">
       <header>
-        <h1>项目② PDF 知识库问答 · W3 Day2</h1>
-        <p>离线入库 → 向量召回 → 带引用生成 → 召回评测；同一分块粒度与向量空间贯穿两条链路</p>
+        <h1>项目② PDF 知识库问答 · W3 Day3</h1>
+        <p>离线入库 → BM25 + 稠密向量 RRF 混合召回 → 带引用生成 → 三模式评测对照</p>
       </header>
 
       <section className="panel">
@@ -270,7 +332,7 @@ export default function Home() {
           <section className="panel">
             <div className="panel-head">
               <h2>3. 分块预览</h2>
-              <button className="ghost" onClick={() => { setResult(null); setHits(null); setAskResult(null); setEvalReport(null) }}>收起</button>
+              <button className="ghost" onClick={() => { setResult(null); setHits(null); setAskResult(null); setEvalReport(null); setComparison(null) }}>收起</button>
             </div>
             <div className="chunk-list">
               {items.map((c) => (
@@ -289,17 +351,18 @@ export default function Home() {
 
           <section className="panel">
             <div className="panel-head">
-              <h2>4. 语义检索自检</h2>
-              <span className="stage-tag">余弦相似度 Top-K</span>
+              <h2>4. 混合检索自检</h2>
+              <span className="stage-tag">BM25 + 稠密向量 · RRF 融合</span>
             </div>
             <div className="search-row">
               <input
                 type="text"
-                placeholder="输入与文档相关的词句，检验语义是否命中正确分块"
+                placeholder="输入与文档相关的词句，检验混合召回是否命中正确分块"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') handleSearch() }}
               />
+              <ModeSelect value={searchMode} onChange={setSearchMode} />
               <select value={topK} onChange={(e) => setTopK(Number(e.target.value))}>
                 {[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>Top {n}</option>)}
               </select>
@@ -311,9 +374,9 @@ export default function Home() {
                   <div className="hit" key={h.chunkId}>
                     <div className="hit-head">
                       <span>第 {h.page} 页 · {h.chunkId}</span>
-                      <span className="score">相似度 {h.score.toFixed(4)}</span>
+                      <span className="score">{hitScoreLabel(h, searchMode)}</span>
                     </div>
-                    <div className="bar"><span style={{ width: `${Math.max(0, Math.min(100, h.score * 100))}%` }} /></div>
+                    <div className="bar"><span style={{ width: barWidth(h, searchMode) }} /></div>
                     <p>{h.text}</p>
                   </div>
                 ))}
@@ -323,7 +386,7 @@ export default function Home() {
 
           <section className="panel">
             <div className="panel-head">
-              <h2>5. 带引用问答（向量召回 → DeepSeek）</h2>
+              <h2>5. 带引用问答（混合召回 → DeepSeek）</h2>
               <span className="stage-tag">RAG 在线链路</span>
             </div>
             <div className="search-row">
@@ -334,6 +397,7 @@ export default function Home() {
                 onChange={(e) => setQuestion(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') handleAsk() }}
               />
+              <ModeSelect value={askMode} onChange={setAskMode} />
               <select value={askTopK} onChange={(e) => setAskTopK(Number(e.target.value))}>
                 {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>Top {n}</option>)}
               </select>
@@ -342,7 +406,7 @@ export default function Home() {
             {askResult && (
               <div className="answer-box">
                 <div className="answer-head">
-                  <span className="stage-tag">{askResult.model}</span>
+                  <span className="stage-tag">{askResult.model} · {MODE_LABEL[askResult.mode]}</span>
                   <span className="meta">
                     召回 {askResult.timings.retrieveMs} ms · 生成 {askResult.timings.generateMs} ms ·
                     合计 {askResult.timings.totalMs} ms · tokens {askResult.usage.totalTokens}
@@ -357,7 +421,7 @@ export default function Home() {
                     <div className="hit" key={`cite-${c.number}`}>
                       <div className="hit-head">
                         <span><span className="badge">[{c.number}]</span> 第 {c.page} 页 · {c.chunkId}</span>
-                        <span className="score">相似度 {c.score.toFixed(4)}</span>
+                        <span className="score">{hitScoreLabel(c, askResult.mode)}</span>
                       </div>
                       <p>{c.text}</p>
                     </div>
@@ -373,26 +437,53 @@ export default function Home() {
               <span className="stage-tag">Hit@K · Recall@K · MRR@K</span>
             </div>
             <div className="eval-controls">
+              <label>检索模式 <ModeSelect value={evalMode} onChange={(m) => { setEvalMode(m); setEvalThreshold(m === 'bm25' ? bm25Threshold : 0.55) }} /></label>
               <label>Top K
                 <select value={evalTopK} onChange={(e) => setEvalTopK(Number(e.target.value))}>
                   {[1, 3, 5].map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
               </label>
-              <label>分数阈值
+              <label>余弦阈值
                 <input type="number" step="0.01" min="0" max="1" value={evalThreshold} onChange={(e) => setEvalThreshold(Number(e.target.value))} />
               </label>
+              <label>RRF k
+                <input type="number" step="1" min="1" max="1000" value={rrfK} onChange={(e) => setRrfK(Number(e.target.value))} />
+              </label>
+              <label className="check-label"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> 三模式对照</label>
               <label className="check-label"><input type="checkbox" checked={checkRefusal} onChange={(e) => setCheckRefusal(e.target.checked)} /> 抽检模型拒答</label>
               <button onClick={handleEval} disabled={evalBusy}>{evalBusy ? '评测中…' : '运行评测'}</button>
-              <span className="hint">11 条正样本 + 2 条负样本；批量向量化一次算完，模型拒答仅调用负样本</span>
+              <span className="hint">11 正 + 2 负；混合模式按 RRF 排序、拒答仍取余弦分（0.55）；BM25 分数无上界，单独用 2.0 校准</span>
             </div>
             {evalReport && (
               <>
+                {comparison && (
+                  <div className="table-wrap">
+                    <table className="eval-table">
+                      <thead>
+                        <tr><th>检索模式</th><th>Hit@{evalTopK}</th><th>Recall@{evalTopK}</th><th>Precision@{evalTopK}</th><th>MRR@{evalTopK}</th><th>阈值拒答</th><th>Q02 首个相关排名</th></tr>
+                      </thead>
+                      <tbody>
+                        {comparison.map((row) => (
+                          <tr key={row.mode} className={row.mode === evalMode ? 'active-row' : ''}>
+                            <td>{MODE_LABEL[row.mode]}</td>
+                            <td>{row.summary.hitAtK.toFixed(4)}</td>
+                            <td>{row.summary.recallAtK.toFixed(4)}</td>
+                            <td>{row.summary.precisionAtK.toFixed(4)}</td>
+                            <td>{row.summary.mrrAtK.toFixed(4)}</td>
+                            <td>{row.summary.negativeRejected} / {row.summary.negative}</td>
+                            <td>{row.q02FirstRelevantRank === null ? '未命中' : `#${row.q02FirstRelevantRank}`}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
                 <div className="stats eval-stats">
                   <div className="stat"><div className="k">Hit@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.hitAtK.toFixed(3)}</div><div className="sub">至少命中 1 个相关页</div></div>
                   <div className="stat"><div className="k">Recall@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.recallAtK.toFixed(3)}</div><div className="sub">相关页覆盖率</div></div>
                   <div className="stat"><div className="k">Precision@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.precisionAtK.toFixed(3)}</div><div className="sub">Top-K 相关块占比</div></div>
                   <div className="stat"><div className="k">MRR@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.mrrAtK.toFixed(3)}</div><div className="sub">首个相关结果排名倒数</div></div>
-                  <div className="stat"><div className="k">阈值拒答</div><div className="v">{evalReport.summary.negativeRejected} / {evalReport.summary.negative}</div><div className="sub">Top-1 &lt; {evalReport.summary.threshold}</div></div>
+                  <div className="stat"><div className="k">阈值拒答</div><div className="v">{evalReport.summary.negativeRejected} / {evalReport.summary.negative}</div><div className="sub">拒答分 &lt; {evalReport.summary.threshold}（{evalReport.summary.scoreScale === 'cosine' ? '余弦' : 'BM25'}）</div></div>
                   {evalReport.refusalByPrompt && (
                     <div className="stat"><div className="k">模型拒答</div><div className="v">{evalReport.refusalByPrompt.passed} / {evalReport.refusalByPrompt.total}</div><div className="sub">Prompt 约束 · 负样本抽检</div></div>
                   )}
@@ -408,7 +499,9 @@ export default function Home() {
                           <td>{r.id}</td>
                           <td>{r.question}<div className="note">{r.note}</div></td>
                           <td>{r.negative ? '无（拒答）' : r.expectedPages.join(', ')}</td>
-                          <td>{r.retrievedPages.map((p) => `P${p.page}(${p.score.toFixed(3)})`).join(' · ')}</td>
+                          <td>{r.retrievedPages.map((p) => evalMode === 'hybrid'
+                            ? `P${p.page}(RRF ${p.score.toFixed(3)} · D${p.denseScore?.toFixed(2) ?? '-'} · B${p.bm25Score?.toFixed(2) ?? '-'})`
+                            : `P${p.page}(${p.score.toFixed(3)})`).join(' · ')}</td>
                           <td>{r.negative ? (r.rejected ? '拒答 ✓' : '误召回 ✗') : (r.hit ? '✓' : '✗')}</td>
                           <td>{r.recall === null ? '—' : r.recall.toFixed(2)}</td>
                           <td>{r.reciprocalRank === null ? '—' : r.reciprocalRank.toFixed(2)}</td>

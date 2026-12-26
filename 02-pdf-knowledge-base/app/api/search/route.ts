@@ -1,25 +1,33 @@
 import { NextResponse } from 'next/server'
-import { retrieveOne, RetrievalError } from '@/lib/retrieval'
+import { DEFAULT_RRF_K, parseRetrievalMode, retrieveOne, RetrievalError } from '@/lib/retrieval'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as { query?: unknown; topK?: unknown }
+    const body = (await request.json()) as { query?: unknown; topK?: unknown; mode?: unknown; rrfK?: unknown }
     const query = typeof body.query === 'string' ? body.query.trim() : ''
     const topK = body.topK === undefined ? 3 : Number(body.topK)
+    const mode = parseRetrievalMode(body.mode)
+    const rrfK = body.rrfK === undefined ? DEFAULT_RRF_K : Number(body.rrfK)
     if (!query) return NextResponse.json({ error: '请输入检索问题' }, { status: 400 })
     if (!Number.isInteger(topK) || topK < 1 || topK > 10) {
       return NextResponse.json({ error: 'topK 须为 1–10 的整数' }, { status: 400 })
     }
+    if (!Number.isInteger(rrfK) || rrfK < 1 || rrfK > 1000) {
+      return NextResponse.json({ error: 'rrfK 须为 1–1000 的整数' }, { status: 400 })
+    }
 
-    const { index, hits } = await retrieveOne(query, topK)
+    const { index, hits, retrieveMs } = await retrieveOne(query, topK, { mode, rrfK })
     return NextResponse.json({
       query,
       topK,
+      mode,
+      rrfK,
       embedding: index.embedding,
       hits,
+      timings: { retrieveMs },
     })
   } catch (err) {
     const status = err instanceof RetrievalError ? err.status : 500

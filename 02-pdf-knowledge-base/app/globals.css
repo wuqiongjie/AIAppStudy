@@ -79,4 +79,9 @@ button.ghost:disabled { color: #8f959e; }
 .eval-table td:nth-child(4) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #646a73; }
 .eval-table .note { color: #8f959e; font-size: 11px; margin-top: 2px; }
 .eval-table .negative-row { background: #fffaf5; }
+.eval-table .active-row { background: #eef4ff; }
 @media (max-width: 900px) { .stats, .eval-stats { grid-template-columns: repeat(2, 1fr); } }
+
+/* W3 Day3：混合检索模式选择 */
+.search-row { flex-wrap: wrap; }
+.search-row .score { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }

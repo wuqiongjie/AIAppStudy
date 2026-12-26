@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 660" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2329">W3 Day3：BM25 + 稠密向量 RRF 混合检索</text>
+  <text x="340" y="52" text-anchor="middle" font-size="12" fill="#8f959e">双通道独立排名 → 按名次融合 → 上下文拼装 → 带引用生成与三模式评测对照</text>
+
+  <rect x="40" y="68" width="600" height="44" rx="8" fill="#f7f8fa" stroke="#dcdfe6" stroke-width="0.8"/>
+  <text x="55" y="88" font-size="12" font-weight="600" fill="#1f2329">同一分块集合：data/index.json（7 块 × 512 维，逐页带页码）</text>
+  <text x="55" y="103" font-size="10" fill="#646a73">prepareRetrieval 一次算完查询向量与 BM25 倒排统计，供三种模式复用，避免重复开销</text>
+
+  <line x1="190" y1="112" x2="190" y2="140" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="490" y1="112" x2="490" y2="140" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="144" width="290" height="100" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="58" y="166" font-size="12" font-weight="600" fill="#2455c7">通道 A · 稠密向量（语义）</text>
+  <text x="58" y="186" font-size="11" fill="#1f2329">bge-small-zh-v1.5 → 余弦相似度 Top-K</text>
+  <text x="58" y="204" font-size="10" fill="#646a73">擅长同义改写、概念关联；中文分数基线偏高</text>
+  <text x="58" y="224" font-size="10" fill="#646a73">Q02 排序：P3 #1 · P4 #2 · P2 #3（措辞偏移）</text>
+
+  <rect x="350" y="144" width="290" height="100" rx="10" fill="#e8f5f0" stroke="#00a870" stroke-width="0.8"/>
+  <text x="368" y="166" font-size="12" font-weight="600" fill="#007a54">通道 B · BM25（词汇）</text>
+  <text x="368" y="186" font-size="11" fill="#1f2329">中文 bigram + 英文词条 → Okapi BM25</text>
+  <text x="368" y="204" font-size="10" fill="#646a73">k1=1.5 / b=0.75；专名、数字、精确措辞命中强</text>
+  <text x="368" y="224" font-size="10" fill="#646a73">Q02 排序：P2 #1 (15.70) · P3 #2 (3.24)</text>
+
+  <line x1="190" y1="244" x2="310" y2="278" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="490" y1="244" x2="370" y2="278" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="282" width="600" height="76" rx="10" fill="#fff3e0" stroke="#f5b800" stroke-width="0.8"/>
+  <text x="60" y="304" font-size="12" font-weight="600" fill="#8a5a00">③ RRF 融合 · lib/retrieval.ts rrfFuse（k = 60）</text>
+  <text x="60" y="324" font-size="11" fill="#1f2329">score(d) = Σ w / (k + rank(d))；只看名次、不看原始分数，无需归一化不同量纲</text>
+  <text x="60" y="344" font-size="10" fill="#646a73">Q02 结果：P3 = 1/61 + 1/62 = 0.0325；P2 = 1/63 + 1/61 = 0.0323 → 第 2 页升至 Top-2</text>
+
+  <line x1="340" y1="358" x2="340" y2="386" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="390" width="290" height="62" rx="8" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.5"/>
+  <text x="185" y="412" text-anchor="middle" font-size="12" font-weight="600" fill="#2455c7">④ 上下文与带引用生成</text>
+  <text x="185" y="432" text-anchor="middle" font-size="10" fill="#646a73">buildContext → DeepSeek → [n] 引用回链</text>
+  <text x="185" y="446" text-anchor="middle" font-size="10" fill="#646a73">实测召回 119ms / 生成 886ms · 引用第 2 页</text>
+
+  <rect x="350" y="390" width="290" height="62" rx="8" fill="#fff5f0" stroke="#e8703a" stroke-width="0.5"/>
+  <text x="495" y="412" text-anchor="middle" font-size="12" font-weight="600" fill="#a34816">⑤ 拒答分数尺度分离</text>
+  <text x="495" y="432" text-anchor="middle" font-size="10" fill="#646a73">RRF 仅用于排序；阈值拒答取 Top-1 余弦分</text>
+  <text x="495" y="446" text-anchor="middle" font-size="10" fill="#646a73">BM25 单独用 2.0 校准，不复用 0.55</text>
+
+  <line x1="340" y1="452" x2="340" y2="480" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="484" width="600" height="112" rx="10" fill="#f7f8fa" stroke="#dcdfe6" stroke-width="0.8"/>
+  <text x="58" y="506" font-size="12" font-weight="600" fill="#1f2329">三模式评测对照（13 条样本，Top-3）</text>
+  <text x="58" y="528" font-size="11" fill="#1f2329">稠密向量   Hit@3 1.0000 · Precision@3 0.5152 · MRR@3 0.9394 · Q02 首相关 #3</text>
+  <text x="58" y="548" font-size="11" fill="#007a54">BM25 关键词 Hit@3 1.0000 · Precision@3 0.5152 · MRR@3 1.0000 · Q02 首相关 #1</text>
+  <text x="58" y="568" font-size="11" fill="#2455c7">混合 RRF   Hit@3 1.0000 · Precision@3 0.5152 · MRR@3 0.9545 · Q02 首相关 #2</text>
+  <text x="58" y="586" font-size="10" fill="#8f959e">三种模式阈值拒答均 2/2；混合模式模型拒答抽检 2/2；端到端 26 项断言全绿</text>
+
+  <rect x="40" y="610" width="600" height="34" rx="6" fill="#f2f3f5"/>
+  <text x="52" y="631" font-size="10" font-weight="500" fill="#1f2329">结论：混合检索把 Q02 从 #3 提到 #2、MRR 提升 0.0151，但 RRF 压平了 BM25 的 15.70 vs 3.24 分差；真正的精排留给 W4 交叉编码器</text>
+</svg>

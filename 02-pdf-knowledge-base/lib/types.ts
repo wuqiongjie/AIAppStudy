@@ -63,5 +63,14 @@ export interface SearchHit {
   index: number
   page: number
   text: string
+  /** 当前检索模式下的排序分数（dense=余弦、bm25=BM25、hybrid=RRF） */
   score: number
+  /** 融合模式诊断：稠密通道分数与名次（1-based） */
+  denseScore?: number
+  denseRank?: number
+  /** 融合模式诊断：关键词通道分数与名次（1-based） */
+  bm25Score?: number
+  bm25Rank?: number
+  /** 融合模式诊断：RRF 合并分数 */
+  rrfScore?: number
 }

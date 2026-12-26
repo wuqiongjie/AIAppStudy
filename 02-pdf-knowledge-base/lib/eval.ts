@@ -19,14 +19,17 @@ export interface EvalRow {
   precision: number | null
   reciprocalRank: number | null
   firstRelevantRank: number | null
-  retrievedPages: { page: number; score: number }[]
+  retrievedPages: { page: number; score: number; denseScore?: number; bm25Score?: number }[]
   top1Score: number
+  /** 用于阈值判定的分数：混合模式取 Top-1 的稠密余弦分，避免 RRF 分数尺度失真 */
+  rejectionScore: number
   rejected?: boolean
 }
 
 export interface EvalSummary {
   topK: number
   threshold: number
+  scoreScale: 'cosine' | 'bm25' | 'rrf'
   total: number
   positive: number
   negative: number
@@ -63,11 +66,19 @@ export function evaluateRetrieval(
   results: SearchHit[][],
   topK: number,
   threshold: number,
+  scoreScale: 'cosine' | 'bm25' | 'rrf' = 'cosine',
 ): EvalReport {
   const rows: EvalRow[] = cases.map((c, i) => {
     const hits = results[i] ?? []
     const top1Score = hits[0]?.score ?? 0
-    const retrievedPages = hits.map((h) => ({ page: h.page, score: round(h.score) }))
+    // 混合模式下 RRF 分数仅用于排序；拒答判定仍回到余弦同一把尺子
+    const rejectionScore = scoreScale === 'cosine' ? (hits[0]?.denseScore ?? top1Score) : top1Score
+    const retrievedPages = hits.map((h) => ({
+      page: h.page,
+      score: round(h.score),
+      denseScore: h.denseScore === undefined ? undefined : round(h.denseScore),
+      bm25Score: h.bm25Score === undefined ? undefined : round(h.bm25Score),
+    }))
 
     if (c.negative || c.relevantPages.length === 0) {
       return {
@@ -83,7 +94,8 @@ export function evaluateRetrieval(
         firstRelevantRank: null,
         retrievedPages,
         top1Score: round(top1Score),
-        rejected: top1Score < threshold,
+        rejectionScore: round(rejectionScore),
+        rejected: rejectionScore < threshold,
       }
     }
 
@@ -105,6 +117,7 @@ export function evaluateRetrieval(
       firstRelevantRank: firstRank || null,
       retrievedPages,
       top1Score: round(top1Score),
+      rejectionScore: round(rejectionScore),
     }
   })
 
@@ -116,6 +129,7 @@ export function evaluateRetrieval(
     summary: {
       topK,
       threshold,
+      scoreScale,
       total: rows.length,
       positive: positive.length,
       negative: negative.length,
