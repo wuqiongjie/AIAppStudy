@@ -4,11 +4,14 @@ import { NextResponse } from 'next/server'
 import { evaluateRetrieval, type EvalCase, type EvalSummary } from '@/lib/eval'
 import { buildContext, chatComplete, CompletionError, SYSTEM_PROMPT } from '@/lib/rag'
 import {
+  DEFAULT_RERANK_WINDOW,
   DEFAULT_RRF_K,
   parseRetrievalMode,
   prepareRetrieval,
+  rerankCandidates,
   runRetrieval,
   RetrievalError,
+  type RerankMeta,
   type RetrievalMode,
 } from '@/lib/retrieval'
 
@@ -16,10 +19,10 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const EVAL_SET_PATH = path.join(process.cwd(), 'data', 'eval-set.json')
-const MODES: RetrievalMode[] = ['dense', 'bm25', 'hybrid']
+const MODES: RetrievalMode[] = ['dense', 'bm25', 'hybrid', 'rerank']
 
-const scaleOf = (mode: RetrievalMode): 'cosine' | 'bm25' | 'rrf' =>
-  mode === 'bm25' ? 'bm25' : 'cosine'
+const scaleOf = (mode: RetrievalMode): 'cosine' | 'bm25' | 'rrf' | 'rerank' =>
+  mode === 'bm25' ? 'bm25' : mode === 'hybrid' ? 'rrf' : mode === 'rerank' ? 'rerank' : 'cosine'
 
 export async function POST(request: Request) {
   const t0 = Date.now()
@@ -32,6 +35,7 @@ export async function POST(request: Request) {
       compare?: unknown
       rrfK?: unknown
       bm25Threshold?: unknown
+      rerankWindow?: unknown
     }
     const mode = parseRetrievalMode(body.mode)
     const topK = body.topK === undefined ? 3 : Number(body.topK)
@@ -39,6 +43,7 @@ export async function POST(request: Request) {
     const threshold = body.threshold === undefined ? (mode === 'bm25' ? 2.0 : 0.55) : Number(body.threshold)
     const bm25Threshold = body.bm25Threshold === undefined ? 2.0 : Number(body.bm25Threshold)
     const rrfK = body.rrfK === undefined ? DEFAULT_RRF_K : Number(body.rrfK)
+    const rerankWindow = body.rerankWindow === undefined ? Math.max(topK, DEFAULT_RERANK_WINDOW) : Number(body.rerankWindow)
     if (!Number.isInteger(topK) || topK < 1 || topK > 10) {
       return NextResponse.json({ error: 'topK 须为 1–10 的整数' }, { status: 400 })
     }
@@ -51,19 +56,48 @@ export async function POST(request: Request) {
     if (!Number.isInteger(rrfK) || rrfK < 1 || rrfK > 1000) {
       return NextResponse.json({ error: 'rrfK 须为 1–1000 的整数' }, { status: 400 })
     }
+    if (!Number.isInteger(rerankWindow) || rerankWindow < 1 || rerankWindow > 20) {
+      return NextResponse.json({ error: 'rerankWindow 须为 1–20 的整数' }, { status: 400 })
+    }
 
     const cases = JSON.parse(await fs.readFile(EVAL_SET_PATH, 'utf8')) as EvalCase[]
     const questions = cases.map((c) => c.question)
-    // 一次向量化 + 一次构建 BM25 索引，供三种模式共用
+    // 一次向量化 + 一次构建 BM25 索引，供四种模式共用
     const ctx = await prepareRetrieval(questions, { mode: 'hybrid' })
-    const options = { mode, rrfK }
-    const results = runRetrieval(ctx, questions, topK, options)
+    // RRF 候选窗口：精排模式需要比 Top-K 更宽的候选集
+    const rrfCandidates = runRetrieval(ctx, questions, topK, { mode: 'rerank', rrfK, rerankWindow })
+    let rerankMeta: RerankMeta | undefined
+    let results: import('@/lib/types').SearchHit[][] =
+      mode === 'rerank' ? [] : runRetrieval(ctx, questions, topK, { mode, rrfK })
+    if (mode === 'rerank') {
+      const reranked = await rerankCandidates(questions, rrfCandidates, topK)
+      results = reranked.results
+      rerankMeta = reranked.meta
+    }
     const report = evaluateRetrieval(cases, results, topK, threshold, scaleOf(mode))
 
-    let comparison: { mode: RetrievalMode; summary: EvalSummary; q02FirstRelevantRank: number | null }[] | undefined
+    let comparison: {
+      mode: RetrievalMode
+      summary: EvalSummary
+      q02FirstRelevantRank: number | null
+      rerankMs?: number
+      logitSeparation?: { minPositive: number; maxNegative: number }
+    }[] | undefined
     if (body.compare === true) {
-      comparison = MODES.map((m) => {
-        const modeResults = runRetrieval(ctx, questions, topK, { mode: m, rrfK })
+      comparison = []
+      for (const m of MODES) {
+        let modeResults: typeof results
+        if (m === 'rerank') {
+          if (rerankMeta) {
+            modeResults = results
+          } else {
+            const reranked = await rerankCandidates(questions, rrfCandidates, topK)
+            rerankMeta = reranked.meta
+            modeResults = reranked.results
+          }
+        } else {
+          modeResults = runRetrieval(ctx, questions, topK, { mode: m, rrfK })
+        }
         const rep = evaluateRetrieval(
           cases,
           modeResults,
@@ -72,8 +106,22 @@ export async function POST(request: Request) {
           scaleOf(m),
         )
         const q02 = rep.rows.find((r) => r.id === 'Q02')
-        return { mode: m, summary: rep.summary, q02FirstRelevantRank: q02?.firstRelevantRank ?? null }
-      })
+        let logitSeparation: { minPositive: number; maxNegative: number } | undefined
+        if (m === 'rerank') {
+          const posTop = rep.rows.filter((r) => !r.negative).map((r) => r.retrievedPages[0]?.rerankScore ?? -99)
+          const negTop = rep.rows.filter((r) => r.negative).map((r) => r.retrievedPages[0]?.rerankScore ?? -99)
+          logitSeparation = {
+            minPositive: posTop.length ? Math.min(...posTop) : 0,
+            maxNegative: negTop.length ? Math.max(...negTop) : 0,
+          }
+        }
+        comparison.push({
+          mode: m,
+          summary: rep.summary,
+          q02FirstRelevantRank: q02?.firstRelevantRank ?? null,
+          ...(m === 'rerank' && rerankMeta ? { rerankMs: rerankMeta.rerankMs, logitSeparation } : {}),
+        })
+      }
     }
 
     // 可选：仅对负样本跑一次生成，对照「分数阈值」与「Prompt 约束」两种拒答手段
@@ -110,7 +158,9 @@ export async function POST(request: Request) {
       embedding: ctx.index.embedding,
       mode,
       rrfK,
+      rerankWindow,
       bm25Vocabulary: ctx.bm25Index?.vocabularySize ?? 0,
+      rerank: rerankMeta,
       report,
       comparison,
       timings: { retrieveMs: Date.now() - t0, totalMs: Date.now() - t0 },

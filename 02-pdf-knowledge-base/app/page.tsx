@@ -26,11 +26,12 @@ interface IndexView extends Omit<IngestResult, 'totalMs'> {
   createdAt: string
 }
 
-type Mode = 'dense' | 'bm25' | 'hybrid'
+type Mode = 'dense' | 'bm25' | 'hybrid' | 'rerank'
 const MODE_LABEL: Record<Mode, string> = {
   dense: '稠密向量',
   bm25: 'BM25 关键词',
   hybrid: '混合 RRF',
+  rerank: '混合 RRF + 重排',
 }
 
 interface Hit {
@@ -44,6 +45,15 @@ interface Hit {
   bm25Score?: number
   bm25Rank?: number
   rrfScore?: number
+  rrfRank?: number
+  rerankScore?: number
+  rerankRank?: number
+}
+
+interface RerankMeta {
+  model: string
+  scoredCount: number
+  rerankMs: number
 }
 
 interface Citation extends Hit {
@@ -56,9 +66,10 @@ interface AskResult {
   answer: string
   citations: Citation[]
   hits: Hit[]
+  rerank?: RerankMeta
   model: string
   usage: { promptTokens: number; completionTokens: number; totalTokens: number }
-  timings: { retrieveMs: number; generateMs: number; totalMs: number }
+  timings: { retrieveMs: number; rerankMs?: number; generateMs: number; totalMs: number }
 }
 
 interface EvalRow {
@@ -72,7 +83,7 @@ interface EvalRow {
   precision: number | null
   reciprocalRank: number | null
   firstRelevantRank: number | null
-  retrievedPages: { page: number; score: number; denseScore?: number; bm25Score?: number }[]
+  retrievedPages: { page: number; score: number; denseScore?: number; bm25Score?: number; rerankScore?: number; rrfRank?: number }[]
   top1Score: number
   rejectionScore: number
   rejected?: boolean
@@ -81,7 +92,7 @@ interface EvalRow {
 interface EvalSummary {
   topK: number
   threshold: number
-  scoreScale: 'cosine' | 'bm25' | 'rrf'
+  scoreScale: 'cosine' | 'bm25' | 'rrf' | 'rerank'
   total: number
   positive: number
   negative: number
@@ -96,6 +107,8 @@ interface ComparisonRow {
   mode: Mode
   summary: EvalSummary
   q02FirstRelevantRank: number | null
+  rerankMs?: number
+  logitSeparation?: { minPositive: number; maxNegative: number }
 }
 
 interface EvalReport {
@@ -111,7 +124,7 @@ interface EvalReport {
 function ModeSelect({ value, onChange }: { value: Mode; onChange: (m: Mode) => void }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value as Mode)}>
-      {(['hybrid', 'dense', 'bm25'] as Mode[]).map((m) => (
+      {(['rerank', 'hybrid', 'dense', 'bm25'] as Mode[]).map((m) => (
         <option key={m} value={m}>{MODE_LABEL[m]}</option>
       ))}
     </select>
@@ -119,6 +132,9 @@ function ModeSelect({ value, onChange }: { value: Mode; onChange: (m: Mode) => v
 }
 
 function hitScoreLabel(h: Hit, mode: Mode): string {
+  if (mode === 'rerank') {
+    return `重排 logit ${h.rerankScore?.toFixed(3) ?? '-'} · RRF #${h.rrfRank ?? '-'} · 向量 #${h.denseRank ?? '-'} (${h.denseScore?.toFixed(3) ?? '-'}) · BM25 #${h.bm25Rank ?? '-'}`
+  }
   if (mode === 'hybrid') {
     return `RRF ${h.score.toFixed(4)} · 向量 #${h.denseRank ?? '-'} (${h.denseScore?.toFixed(3) ?? '-'}) · BM25 #${h.bm25Rank ?? '-'} (${h.bm25Score?.toFixed(3) ?? '-'})`
   }
@@ -126,6 +142,11 @@ function hitScoreLabel(h: Hit, mode: Mode): string {
 }
 
 function barWidth(h: Hit, mode: Mode): string {
+  if (mode === 'rerank') {
+    // logit 经 sigmoid 映射到 0–100%，仅用于条形长度的相对展示，不改变排序
+    const x = h.rerankScore ?? 0
+    return `${(1 / (1 + Math.exp(-x))) * 100}%`
+  }
   const raw = mode === 'hybrid' ? (h.denseScore ?? 0) : mode === 'dense' ? h.score : h.score / 5
   return `${Math.max(0, Math.min(100, raw * 100))}%`
 }
@@ -140,18 +161,20 @@ export default function Home() {
   const [result, setResult] = useState<IngestResult | null>(null)
   const [query, setQuery] = useState('')
   const [topK, setTopK] = useState(3)
-  const [searchMode, setSearchMode] = useState<Mode>('hybrid')
+  const [searchMode, setSearchMode] = useState<Mode>('rerank')
   const [rrfK, setRrfK] = useState(60)
+  const [rerankWindow, setRerankWindow] = useState(10)
   const [hits, setHits] = useState<Hit[] | null>(null)
+  const [rerankMeta, setRerankMeta] = useState<RerankMeta | null>(null)
 
   const [question, setQuestion] = useState('')
   const [askTopK, setAskTopK] = useState(3)
-  const [askMode, setAskMode] = useState<Mode>('hybrid')
+  const [askMode, setAskMode] = useState<Mode>('rerank')
   const [askBusy, setAskBusy] = useState(false)
   const [askResult, setAskResult] = useState<AskResult | null>(null)
 
   const [evalTopK, setEvalTopK] = useState(3)
-  const [evalMode, setEvalMode] = useState<Mode>('hybrid')
+  const [evalMode, setEvalMode] = useState<Mode>('rerank')
   const [evalThreshold, setEvalThreshold] = useState(0.55)
   const bm25Threshold = 2.0
   const [compare, setCompare] = useState(true)
@@ -208,11 +231,12 @@ export default function Home() {
       const res = await fetch('/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, topK, mode: searchMode, rrfK }),
+        body: JSON.stringify({ query, topK, mode: searchMode, rrfK, rerankWindow }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '检索失败')
       setHits(data.hits as Hit[])
+      setRerankMeta((data.rerank as RerankMeta | undefined) ?? null)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -229,7 +253,7 @@ export default function Home() {
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, topK: askTopK, mode: askMode }),
+        body: JSON.stringify({ question, topK: askTopK, mode: askMode, rerankWindow }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '问答失败')
@@ -256,6 +280,7 @@ export default function Home() {
           checkRefusal,
           compare,
           rrfK,
+          rerankWindow,
         }),
       })
       const data = await res.json()
@@ -274,8 +299,8 @@ export default function Home() {
   return (
     <div className="wrap">
       <header>
-        <h1>项目② PDF 知识库问答 · W3 Day3</h1>
-        <p>离线入库 → BM25 + 稠密向量 RRF 混合召回 → 带引用生成 → 三模式评测对照</p>
+        <h1>项目② PDF 知识库问答 · W4 Day1</h1>
+        <p>离线入库 → BM25 + 稠密向量 RRF 混合召回 → 交叉编码器重排 → 带引用生成 → 四模式评测对照</p>
       </header>
 
       <section className="panel">
@@ -352,7 +377,7 @@ export default function Home() {
           <section className="panel">
             <div className="panel-head">
               <h2>4. 混合检索自检</h2>
-              <span className="stage-tag">BM25 + 稠密向量 · RRF 融合</span>
+              <span className="stage-tag">RRF 融合 + 交叉编码器精排</span>
             </div>
             <div className="search-row">
               <input
@@ -366,8 +391,14 @@ export default function Home() {
               <select value={topK} onChange={(e) => setTopK(Number(e.target.value))}>
                 {[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>Top {n}</option>)}
               </select>
+              <label className="opts-inline">重排候选
+                <input type="number" min={1} max={20} value={rerankWindow} onChange={(e) => setRerankWindow(Number(e.target.value))} />
+              </label>
               <button onClick={handleSearch} disabled={busy}>检索</button>
             </div>
+            {rerankMeta && searchMode === 'rerank' && (
+              <div className="hint">交叉编码器 {rerankMeta.model} · 精排 {rerankMeta.scoredCount} 条候选 · 耗时 {rerankMeta.rerankMs} ms</div>
+            )}
             {hits && (
               <div>
                 {hits.map((h) => (
@@ -408,7 +439,7 @@ export default function Home() {
                 <div className="answer-head">
                   <span className="stage-tag">{askResult.model} · {MODE_LABEL[askResult.mode]}</span>
                   <span className="meta">
-                    召回 {askResult.timings.retrieveMs} ms · 生成 {askResult.timings.generateMs} ms ·
+                    召回 {askResult.timings.retrieveMs} ms（含重排 {askResult.timings.rerankMs ?? 0} ms）· 生成 {askResult.timings.generateMs} ms ·
                     合计 {askResult.timings.totalMs} ms · tokens {askResult.usage.totalTokens}
                   </span>
                 </div>
@@ -449,10 +480,13 @@ export default function Home() {
               <label>RRF k
                 <input type="number" step="1" min="1" max="1000" value={rrfK} onChange={(e) => setRrfK(Number(e.target.value))} />
               </label>
-              <label className="check-label"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> 三模式对照</label>
+              <label>重排候选
+                <input type="number" step="1" min="1" max="20" value={rerankWindow} onChange={(e) => setRerankWindow(Number(e.target.value))} />
+              </label>
+              <label className="check-label"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> 四模式对照</label>
               <label className="check-label"><input type="checkbox" checked={checkRefusal} onChange={(e) => setCheckRefusal(e.target.checked)} /> 抽检模型拒答</label>
               <button onClick={handleEval} disabled={evalBusy}>{evalBusy ? '评测中…' : '运行评测'}</button>
-              <span className="hint">11 正 + 2 负；混合模式按 RRF 排序、拒答仍取余弦分（0.55）；BM25 分数无上界，单独用 2.0 校准</span>
+              <span className="hint">18 正 + 3 负；hybrid 按 RRF、rerank 按交叉编码器 logit 排序，拒答均回退余弦 0.55；BM25 分数无上界，单独用 2.0 校准</span>
             </div>
             {evalReport && (
               <>
@@ -460,7 +494,7 @@ export default function Home() {
                   <div className="table-wrap">
                     <table className="eval-table">
                       <thead>
-                        <tr><th>检索模式</th><th>Hit@{evalTopK}</th><th>Recall@{evalTopK}</th><th>Precision@{evalTopK}</th><th>MRR@{evalTopK}</th><th>阈值拒答</th><th>Q02 首个相关排名</th></tr>
+                        <tr><th>检索模式</th><th>Hit@{evalTopK}</th><th>Recall@{evalTopK}</th><th>Precision@{evalTopK}</th><th>MRR@{evalTopK}</th><th>阈值拒答</th><th>Q02 首个相关排名</th><th>重排耗时</th></tr>
                       </thead>
                       <tbody>
                         {comparison.map((row) => (
@@ -472,10 +506,17 @@ export default function Home() {
                             <td>{row.summary.mrrAtK.toFixed(4)}</td>
                             <td>{row.summary.negativeRejected} / {row.summary.negative}</td>
                             <td>{row.q02FirstRelevantRank === null ? '未命中' : `#${row.q02FirstRelevantRank}`}</td>
+                            <td>{row.rerankMs === undefined ? '—' : `${row.rerankMs} ms`}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
+                    {comparison.find((r) => r.logitSeparation)?.logitSeparation && (
+                      <div className="hint">
+                        重排 logit 可分性：正样本 Top-1 最小 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.minPositive.toFixed(4)} ·
+                        负样本 Top-1 最大 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.maxNegative.toFixed(4)}（阈值 0 可完全区分）
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="stats eval-stats">
@@ -483,7 +524,7 @@ export default function Home() {
                   <div className="stat"><div className="k">Recall@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.recallAtK.toFixed(3)}</div><div className="sub">相关页覆盖率</div></div>
                   <div className="stat"><div className="k">Precision@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.precisionAtK.toFixed(3)}</div><div className="sub">Top-K 相关块占比</div></div>
                   <div className="stat"><div className="k">MRR@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.mrrAtK.toFixed(3)}</div><div className="sub">首个相关结果排名倒数</div></div>
-                  <div className="stat"><div className="k">阈值拒答</div><div className="v">{evalReport.summary.negativeRejected} / {evalReport.summary.negative}</div><div className="sub">拒答分 &lt; {evalReport.summary.threshold}（{evalReport.summary.scoreScale === 'cosine' ? '余弦' : 'BM25'}）</div></div>
+                  <div className="stat"><div className="k">阈值拒答</div><div className="v">{evalReport.summary.negativeRejected} / {evalReport.summary.negative}</div><div className="sub">拒答分 &lt; {evalReport.summary.threshold}（{evalReport.summary.scoreScale === 'bm25' ? 'BM25' : '余弦'}）</div></div>
                   {evalReport.refusalByPrompt && (
                     <div className="stat"><div className="k">模型拒答</div><div className="v">{evalReport.refusalByPrompt.passed} / {evalReport.refusalByPrompt.total}</div><div className="sub">Prompt 约束 · 负样本抽检</div></div>
                   )}
@@ -499,9 +540,11 @@ export default function Home() {
                           <td>{r.id}</td>
                           <td>{r.question}<div className="note">{r.note}</div></td>
                           <td>{r.negative ? '无（拒答）' : r.expectedPages.join(', ')}</td>
-                          <td>{r.retrievedPages.map((p) => evalMode === 'hybrid'
-                            ? `P${p.page}(RRF ${p.score.toFixed(3)} · D${p.denseScore?.toFixed(2) ?? '-'} · B${p.bm25Score?.toFixed(2) ?? '-'})`
-                            : `P${p.page}(${p.score.toFixed(3)})`).join(' · ')}</td>
+                          <td>{r.retrievedPages.map((p) => evalMode === 'rerank'
+                            ? `P${p.page}(logit ${p.rerankScore?.toFixed(2) ?? '-'} · RRF#${p.rrfRank ?? '-'} · D${p.denseScore?.toFixed(2) ?? '-'})`
+                            : evalMode === 'hybrid'
+                              ? `P${p.page}(RRF ${p.score.toFixed(3)} · D${p.denseScore?.toFixed(2) ?? '-'} · B${p.bm25Score?.toFixed(2) ?? '-'})`
+                              : `P${p.page}(${p.score.toFixed(3)})`).join(' · ')}</td>
                           <td>{r.negative ? (r.rejected ? '拒答 ✓' : '误召回 ✗') : (r.hit ? '✓' : '✗')}</td>
                           <td>{r.recall === null ? '—' : r.recall.toFixed(2)}</td>
                           <td>{r.reciprocalRank === null ? '—' : r.reciprocalRank.toFixed(2)}</td>

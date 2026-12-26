@@ -45,6 +45,8 @@ button.ghost:disabled { color: #8f959e; }
 }
 .search-row input[type="text"]:focus, .opts input:focus { border-color: #3370ff; }
 .search-row select { height: 38px; border: 1px solid #dcdfe6; border-radius: 8px; padding: 0 8px; font-size: 13px; background: #fff; }
+.opts-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #646a73; white-space: nowrap; }
+.opts-inline input { width: 60px; height: 38px; border: 1px solid #dcdfe6; border-radius: 8px; padding: 0 8px; font-size: 13px; background: #fff; }
 .hit { border: 1px solid #e5e6eb; border-radius: 8px; padding: 12px 14px; margin-top: 10px; }
 .hit-head { display: flex; justify-content: space-between; font-size: 12px; color: #646a73; margin-bottom: 6px; }
 .score { font-weight: 600; color: #3370ff; }

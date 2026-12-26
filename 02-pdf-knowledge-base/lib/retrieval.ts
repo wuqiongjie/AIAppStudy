@@ -1,13 +1,17 @@
 import { buildBM25Index, searchBM25, type BM25Index } from './bm25'
 import { getEmbedder } from './embedding'
+import { getReranker } from './reranker'
 import type { EmbeddingInfo, IndexState, SearchHit } from './types'
 import { loadIndex, searchTopK } from './vector-store'
 
-/** 检索模式：纯稠密、纯关键词、混合融合 */
-export type RetrievalMode = 'dense' | 'bm25' | 'hybrid'
+/** 检索模式：纯稠密、纯关键词、混合融合、混合召回后交叉编码器重排 */
+export type RetrievalMode = 'dense' | 'bm25' | 'hybrid' | 'rerank'
 
 /** RRF 秩常数：Cormack 等提出、Elasticsearch 采用的经验默认值 */
 export const DEFAULT_RRF_K = 60
+
+/** 进入交叉编码器精排的候选窗口，默认 max(topK, 10) */
+export const DEFAULT_RERANK_WINDOW = 10
 
 export interface RetrievalOptions {
   mode?: RetrievalMode
@@ -16,6 +20,14 @@ export interface RetrievalOptions {
   bm25Weight?: number
   /** 每个通道进入融合的候选窗口，默认 max(topK, 10) */
   fusionWindow?: number
+  /** 重排候选窗口：RRF 融合后取前 N 条送交叉编码器 */
+  rerankWindow?: number
+}
+
+export interface RerankMeta {
+  model: string
+  scoredCount: number
+  rerankMs: number
 }
 
 export interface RetrievalContext {
@@ -36,8 +48,8 @@ export function assertCompatible(embedderInfo: EmbeddingInfo, index: IndexState)
 
 export function parseRetrievalMode(value: unknown, fallback: RetrievalMode = 'hybrid'): RetrievalMode {
   if (value === undefined || value === null || value === '') return fallback
-  if (value === 'dense' || value === 'bm25' || value === 'hybrid') return value
-  throw new RetrievalError('mode 仅支持 dense / bm25 / hybrid', 400)
+  if (value === 'dense' || value === 'bm25' || value === 'hybrid' || value === 'rerank') return value
+  throw new RetrievalError('mode 仅支持 dense / bm25 / hybrid / rerank', 400)
 }
 
 export class RetrievalError extends Error {
@@ -85,7 +97,7 @@ export function rrfFuse(
     .sort(
       (a, b) => b.rrfScore - a.rrfScore || (b.denseScore ?? 0) - (a.denseScore ?? 0) || a.index - b.index,
     )
-    .map((hit) => ({ ...hit, score: hit.rrfScore }))
+    .map((hit, idx) => ({ ...hit, score: hit.rrfScore, rrfRank: idx + 1 }))
 }
 
 /** 准备检索所需的索引与中间产物：向量一次算完，供 dense / bm25 / hybrid 对照复用 */
@@ -121,7 +133,8 @@ export function runRetrieval(
     rrfK = DEFAULT_RRF_K,
     denseWeight = 1,
     bm25Weight = 1,
-    fusionWindow = Math.max(topK, 10),
+    rerankWindow = Math.max(topK, DEFAULT_RERANK_WINDOW),
+    fusionWindow = Math.max(topK, rerankWindow, 10),
   } = options
 
   const denseLists: SearchHit[][] = []
@@ -161,8 +174,37 @@ export function runRetrieval(
         { hits: bm25Lists[i], weight: bm25Weight },
       ],
       rrfK,
-    ).slice(0, topK),
+    ).slice(0, mode === 'rerank' ? rerankWindow : topK),
   )
+}
+
+/**
+ * 第二阶段精排：对 RRF 候选逐条计算 query-passage 交叉编码器 logit。
+ * 保留 denseScore / rrfScore / rrfRank 供诊断与拒答分回退，只把 score 覆写为重排分。
+ */
+export async function rerankCandidates(
+  queries: string[],
+  candidates: SearchHit[][],
+  topK: number,
+): Promise<{ results: SearchHit[][]; meta: RerankMeta }> {
+  const reranker = getReranker()
+  const t0 = Date.now()
+  let scoredCount = 0
+  const results: SearchHit[][] = []
+  // 串行处理 query，避免 ONNX 推理会话并发争抢 CPU/内存
+  for (let i = 0; i < queries.length; i++) {
+    const list = candidates[i] ?? []
+    const scores = await reranker.score(queries[i], list.map((h) => h.text))
+    scoredCount += scores.length
+    results.push(
+      list
+        .map((hit, j) => ({ ...hit, rerankScore: scores[j], score: scores[j] }))
+        .sort((a, b) => (b.rerankScore ?? 0) - (a.rerankScore ?? 0) || (a.rrfRank ?? a.index) - (b.rrfRank ?? b.index))
+        .slice(0, topK)
+        .map((hit, idx) => ({ ...hit, rerankRank: idx + 1 })),
+    )
+  }
+  return { results, meta: { model: reranker.info.model, scoredCount, rerankMs: Date.now() - t0 } }
 }
 
 /** 批量检索：评测集一次向量化全部 query，避免逐条重复调用模型 */
@@ -170,12 +212,16 @@ export async function retrieveQueries(
   queries: string[],
   topK: number,
   options: RetrievalOptions = {},
-): Promise<{ index: IndexState; results: SearchHit[][]; retrieveMs: number; mode: RetrievalMode }> {
+): Promise<{ index: IndexState; results: SearchHit[][]; retrieveMs: number; mode: RetrievalMode; rerank?: RerankMeta }> {
   const mode = parseRetrievalMode(options.mode)
   const t0 = Date.now()
   const ctx = await prepareRetrieval(queries, { ...options, mode })
-  const results = runRetrieval(ctx, queries, topK, { ...options, mode })
-  return { index: ctx.index, results, retrieveMs: Date.now() - t0, mode }
+  const candidates = runRetrieval(ctx, queries, topK, { ...options, mode })
+  if (mode === 'rerank') {
+    const { results, meta } = await rerankCandidates(queries, candidates, topK)
+    return { index: ctx.index, results, retrieveMs: Date.now() - t0, mode, rerank: meta }
+  }
+  return { index: ctx.index, results: candidates, retrieveMs: Date.now() - t0, mode }
 }
 
 /** 单条问题的检索，供 /api/search 与 /api/ask 共用 */
@@ -183,7 +229,7 @@ export async function retrieveOne(
   query: string,
   topK: number,
   options: RetrievalOptions = {},
-): Promise<{ index: IndexState; hits: SearchHit[]; retrieveMs: number; mode: RetrievalMode }> {
-  const { index, results, retrieveMs, mode } = await retrieveQueries([query], topK, options)
-  return { index, hits: results[0], retrieveMs, mode }
+): Promise<{ index: IndexState; hits: SearchHit[]; retrieveMs: number; mode: RetrievalMode; rerank?: RerankMeta }> {
+  const { index, results, retrieveMs, mode, rerank } = await retrieveQueries([query], topK, options)
+  return { index, hits: results[0], retrieveMs, mode, rerank }
 }

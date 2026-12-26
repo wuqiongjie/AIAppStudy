@@ -73,4 +73,9 @@ export interface SearchHit {
   bm25Rank?: number
   /** 融合模式诊断：RRF 合并分数 */
   rrfScore?: number
+  /** 融合模式诊断：RRF 融合后的名次（1-based，重排前） */
+  rrfRank?: number
+  /** 重排模式诊断：交叉编码器原始 logit 与精排名次（1-based） */
+  rerankScore?: number
+  rerankRank?: number
 }

@@ -19,9 +19,9 @@ export interface EvalRow {
   precision: number | null
   reciprocalRank: number | null
   firstRelevantRank: number | null
-  retrievedPages: { page: number; score: number; denseScore?: number; bm25Score?: number }[]
+  retrievedPages: { page: number; score: number; denseScore?: number; bm25Score?: number; rerankScore?: number; rrfRank?: number }[]
   top1Score: number
-  /** 用于阈值判定的分数：混合模式取 Top-1 的稠密余弦分，避免 RRF 分数尺度失真 */
+  /** 用于阈值判定的分数：hybrid/rerank 取 Top-1 的稠密余弦分，避免 RRF/重排 logit 尺度失真 */
   rejectionScore: number
   rejected?: boolean
 }
@@ -29,7 +29,7 @@ export interface EvalRow {
 export interface EvalSummary {
   topK: number
   threshold: number
-  scoreScale: 'cosine' | 'bm25' | 'rrf'
+  scoreScale: 'cosine' | 'bm25' | 'rrf' | 'rerank'
   total: number
   positive: number
   negative: number
@@ -66,18 +66,20 @@ export function evaluateRetrieval(
   results: SearchHit[][],
   topK: number,
   threshold: number,
-  scoreScale: 'cosine' | 'bm25' | 'rrf' = 'cosine',
+  scoreScale: 'cosine' | 'bm25' | 'rrf' | 'rerank' = 'cosine',
 ): EvalReport {
   const rows: EvalRow[] = cases.map((c, i) => {
     const hits = results[i] ?? []
     const top1Score = hits[0]?.score ?? 0
-    // 混合模式下 RRF 分数仅用于排序；拒答判定仍回到余弦同一把尺子
-    const rejectionScore = scoreScale === 'cosine' ? (hits[0]?.denseScore ?? top1Score) : top1Score
+    // 混合/重排模式下 RRF 与 logit 仅用于排序；拒答判定仍回到余弦同一把尺子
+    const rejectionScore = scoreScale === 'bm25' ? top1Score : (hits[0]?.denseScore ?? top1Score)
     const retrievedPages = hits.map((h) => ({
       page: h.page,
       score: round(h.score),
       denseScore: h.denseScore === undefined ? undefined : round(h.denseScore),
       bm25Score: h.bm25Score === undefined ? undefined : round(h.bm25Score),
+      rerankScore: h.rerankScore === undefined ? undefined : round(h.rerankScore),
+      rrfRank: h.rrfRank,
     }))
 
     if (c.negative || c.relevantPages.length === 0) {

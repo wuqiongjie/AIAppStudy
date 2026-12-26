@@ -78,5 +78,54 @@
     "relevantPages": [],
     "negative": true,
     "note": "文档外问题，用于检验低分拒答保护"
+  },
+  {
+    "id": "Q14",
+    "question": "unpdf 的 extractText 与 mergePages 选项分别起什么作用？",
+    "relevantPages": [2],
+    "note": "专名题：精确 API 名称，检验词汇通道与重排配合"
+  },
+  {
+    "id": "Q15",
+    "question": "以 320 字块大小、48 字重叠试跑三页手册，得到多少个分块？",
+    "relevantPages": [3],
+    "note": "数字题：精确实验参数与结果"
+  },
+  {
+    "id": "Q16",
+    "question": "如果把重叠设为 0，跨块边界的问句会怎样？",
+    "relevantPages": [3],
+    "note": "精确措辞题：重叠为 0 的后果"
+  },
+  {
+    "id": "Q17",
+    "question": "本地 Embedding 首次运行需要下载大约多少 MB 的量化模型？",
+    "relevantPages": [4],
+    "note": "数字题：25MB 与 512 维同页，易与维度混淆"
+  },
+  {
+    "id": "Q18",
+    "question": "通过 EMBEDDING_PROVIDER 切换云端接口时业务代码需要改动吗？",
+    "relevantPages": [4],
+    "note": "专名题：环境变量契约"
+  },
+  {
+    "id": "Q19",
+    "question": "中文分块的重叠建议取块长的百分之多少？",
+    "relevantPages": [3],
+    "note": "数字题：10%–20% 经验区间"
+  },
+  {
+    "id": "Q20",
+    "question": "离线链路与在线链路共享什么，不一致会导致什么后果？",
+    "relevantPages": [1],
+    "note": "跨段语义综合题：切块粒度与向量空间一致性"
+  },
+  {
+    "id": "Q21",
+    "question": "如何给 Nginx 配置 gzip 压缩与 HTTP/2？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "文档外问题：含「配置」高频词，检验词汇重叠陷阱"
   }
 ]
