@@ -37,7 +37,7 @@ export function buildContext(hits: SearchHit[]): string {
   const parts: string[] = []
   let used = 0
   for (let i = 0; i < hits.length; i++) {
-    const header = `[${i + 1}] 第 ${hits[i].page} 页：`
+    const header = `[${i + 1}] 《${hits[i].docName}》第 ${hits[i].page} 页：`
     const room = MAX_CONTEXT_CHARS - used - header.length
     if (room <= 40) break
     const text = hits[i].text.length > room ? `${hits[i].text.slice(0, room)}…` : hits[i].text

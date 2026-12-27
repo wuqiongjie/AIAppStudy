@@ -6,6 +6,7 @@ import { buildContext, chatComplete, CompletionError, SYSTEM_PROMPT } from '@/li
 import {
   DEFAULT_RERANK_WINDOW,
   DEFAULT_RRF_K,
+  parseDocIds,
   parseRetrievalMode,
   prepareRetrieval,
   rerankCandidates,
@@ -20,6 +21,7 @@ export const dynamic = 'force-dynamic'
 
 const EVAL_SET_PATH = path.join(process.cwd(), 'data', 'eval-set.json')
 const MODES: RetrievalMode[] = ['dense', 'bm25', 'hybrid', 'rerank']
+const WINDOWS = [5, 10, 20]
 
 const scaleOf = (mode: RetrievalMode): 'cosine' | 'bm25' | 'rrf' | 'rerank' =>
   mode === 'bm25' ? 'bm25' : mode === 'hybrid' ? 'rrf' : mode === 'rerank' ? 'rerank' : 'cosine'
@@ -36,6 +38,9 @@ export async function POST(request: Request) {
       rrfK?: unknown
       bm25Threshold?: unknown
       rerankWindow?: unknown
+      docIds?: unknown
+      logitThreshold?: unknown
+      windowProbe?: unknown
     }
     const mode = parseRetrievalMode(body.mode)
     const topK = body.topK === undefined ? 3 : Number(body.topK)
@@ -44,6 +49,10 @@ export async function POST(request: Request) {
     const bm25Threshold = body.bm25Threshold === undefined ? 2.0 : Number(body.bm25Threshold)
     const rrfK = body.rrfK === undefined ? DEFAULT_RRF_K : Number(body.rrfK)
     const rerankWindow = body.rerankWindow === undefined ? Math.max(topK, DEFAULT_RERANK_WINDOW) : Number(body.rerankWindow)
+    const docIds = parseDocIds(body.docIds)
+    const logitThreshold = body.logitThreshold === undefined || body.logitThreshold === null || body.logitThreshold === ''
+      ? undefined
+      : Number(body.logitThreshold)
     if (!Number.isInteger(topK) || topK < 1 || topK > 10) {
       return NextResponse.json({ error: 'topK 须为 1–10 的整数' }, { status: 400 })
     }
@@ -59,11 +68,14 @@ export async function POST(request: Request) {
     if (!Number.isInteger(rerankWindow) || rerankWindow < 1 || rerankWindow > 20) {
       return NextResponse.json({ error: 'rerankWindow 须为 1–20 的整数' }, { status: 400 })
     }
+    if (logitThreshold !== undefined && (!Number.isFinite(logitThreshold) || logitThreshold < -20 || logitThreshold > 20)) {
+      return NextResponse.json({ error: 'logitThreshold 须为 -20–20 之间的数字' }, { status: 400 })
+    }
 
     const cases = JSON.parse(await fs.readFile(EVAL_SET_PATH, 'utf8')) as EvalCase[]
     const questions = cases.map((c) => c.question)
     // 一次向量化 + 一次构建 BM25 索引，供四种模式共用
-    const ctx = await prepareRetrieval(questions, { mode: 'hybrid' })
+    const ctx = await prepareRetrieval(questions, { mode: 'hybrid', docIds })
     // RRF 候选窗口：精排模式需要比 Top-K 更宽的候选集
     const rrfCandidates = runRetrieval(ctx, questions, topK, { mode: 'rerank', rrfK, rerankWindow })
     let rerankMeta: RerankMeta | undefined
@@ -74,14 +86,15 @@ export async function POST(request: Request) {
       results = reranked.results
       rerankMeta = reranked.meta
     }
-    const report = evaluateRetrieval(cases, results, topK, threshold, scaleOf(mode))
+    const report = evaluateRetrieval(cases, results, topK, threshold, scaleOf(mode), { logitThreshold })
 
     let comparison: {
       mode: RetrievalMode
       summary: EvalSummary
       q02FirstRelevantRank: number | null
+      top1HitRate: number
       rerankMs?: number
-      logitSeparation?: { minPositive: number; maxNegative: number }
+      logitSeparation?: { minPositive: number; maxNegative: number; suggestedThreshold: number }
     }[] | undefined
     if (body.compare === true) {
       comparison = []
@@ -104,22 +117,59 @@ export async function POST(request: Request) {
           topK,
           m === 'bm25' ? bm25Threshold : threshold,
           scaleOf(m),
+          { logitThreshold },
         )
         const q02 = rep.rows.find((r) => r.id === 'Q02')
-        let logitSeparation: { minPositive: number; maxNegative: number } | undefined
+        const top1HitRate = rep.rows.filter((r) => !r.negative).filter((r) => r.firstRelevantRank === 1).length /
+          Math.max(1, rep.summary.positive)
+        let logitSeparation: { minPositive: number; maxNegative: number; suggestedThreshold: number } | undefined
         if (m === 'rerank') {
-          const posTop = rep.rows.filter((r) => !r.negative).map((r) => r.retrievedPages[0]?.rerankScore ?? -99)
-          const negTop = rep.rows.filter((r) => r.negative).map((r) => r.retrievedPages[0]?.rerankScore ?? -99)
+          const posTop = rep.rows.filter((r) => !r.negative).map((r) => r.top1Logit ?? -99)
+          const negTop = rep.rows.filter((r) => r.negative).map((r) => r.top1Logit ?? -99)
+          const minPositive = posTop.length ? Math.min(...posTop) : 0
+          const maxNegative = negTop.length ? Math.max(...negTop) : 0
           logitSeparation = {
-            minPositive: posTop.length ? Math.min(...posTop) : 0,
-            maxNegative: negTop.length ? Math.max(...negTop) : 0,
+            minPositive,
+            maxNegative,
+            // 完全可分时取两类边界中点，否则保守回退 0
+            suggestedThreshold: minPositive > maxNegative ? Number(((minPositive + maxNegative) / 2).toFixed(4)) : 0,
           }
         }
         comparison.push({
           mode: m,
           summary: rep.summary,
           q02FirstRelevantRank: q02?.firstRelevantRank ?? null,
+          top1HitRate: Number(top1HitRate.toFixed(4)),
           ...(m === 'rerank' && rerankMeta ? { rerankMs: rerankMeta.rerankMs, logitSeparation } : {}),
+        })
+      }
+    }
+
+    // 可选：候选窗口 5 / 10 / 20 的精排耗时与质量探针（固定代表题，便于横向比较）
+    let windowProbe: {
+      window: number
+      rerankMs: number
+      scoredCount: number
+      top1HitRate: number
+      negativeRejected: number
+    }[] | undefined
+    if (body.windowProbe === true) {
+      const probeIds = new Set(['Q02', 'Q14', 'Q22', 'Q28', 'Q32', 'Q36', 'Q37', 'Q38'])
+      const probeIdx = cases.map((c, i) => (probeIds.has(c.id) ? i : -1)).filter((i) => i >= 0)
+      const probeCases = probeIdx.map((i) => cases[i])
+      const probeQuestions = probeCases.map((c) => c.question)
+      windowProbe = []
+      for (const w of WINDOWS) {
+        const cand = runRetrieval(ctx, probeQuestions, topK, { mode: 'rerank', rrfK, rerankWindow: w })
+        const { results: reranked, meta } = await rerankCandidates(probeQuestions, cand, topK)
+        const rep = evaluateRetrieval(probeCases, reranked, topK, threshold, 'rerank', { logitThreshold })
+        const pos = rep.rows.filter((r) => !r.negative)
+        windowProbe.push({
+          window: w,
+          rerankMs: meta.rerankMs,
+          scoredCount: meta.scoredCount,
+          top1HitRate: Number((pos.filter((r) => r.firstRelevantRank === 1).length / Math.max(1, pos.length)).toFixed(4)),
+          negativeRejected: rep.rows.filter((r) => r.negative && r.top1Logit !== undefined && r.top1Logit < (logitThreshold ?? 0)).length,
         })
       }
     }
@@ -153,16 +203,18 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({
-      docId: ctx.index.docId,
-      filename: ctx.index.filename,
+      docIds: ctx.docIds,
+      documents: ctx.documents.map((d) => ({ docId: d.docId, filename: d.filename, chunks: d.chunks.count, pages: d.pages.totalPages })),
       embedding: ctx.index.embedding,
       mode,
       rrfK,
       rerankWindow,
+      logitThreshold,
       bm25Vocabulary: ctx.bm25Index?.vocabularySize ?? 0,
       rerank: rerankMeta,
       report,
       comparison,
+      windowProbe,
       timings: { retrieveMs: Date.now() - t0, totalMs: Date.now() - t0 },
     })
   } catch (err) {

@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 
 interface ChunkView {
   id: string
+  docId: string
+  docName: string
   index: number
   page: number
   text: string
@@ -11,19 +13,21 @@ interface ChunkView {
   vectorPreview: number[]
 }
 
-interface IngestResult {
+interface DocMeta {
   docId: string
   filename: string
+  createdAt: string
   pages: { totalPages: number; nonEmptyPages: number; chars: number; parseMs: number }
   chunks: { count: number; size: number; overlap: number; minChars: number; maxChars: number; avgChars: number; chunkMs: number }
   embedding: { provider: string; model: string; dimension: number }
   embedMs: number
-  totalMs: number
   items: ChunkView[]
 }
 
-interface IndexView extends Omit<IngestResult, 'totalMs'> {
-  createdAt: string
+interface LibraryView {
+  version: number
+  updatedAt: string
+  documents: DocMeta[]
 }
 
 type Mode = 'dense' | 'bm25' | 'hybrid' | 'rerank'
@@ -34,8 +38,12 @@ const MODE_LABEL: Record<Mode, string> = {
   rerank: '混合 RRF + 重排',
 }
 
+const shortDoc = (docId: string) => docId.replace(/^sample-/, '')
+
 interface Hit {
   chunkId: string
+  docId: string
+  docName: string
   index: number
   page: number
   text: string
@@ -63,10 +71,12 @@ interface Citation extends Hit {
 interface AskResult {
   question: string
   mode: Mode
+  docIds: string[]
   answer: string
   citations: Citation[]
   hits: Hit[]
   rerank?: RerankMeta
+  rejectedByLogit?: boolean
   model: string
   usage: { promptTokens: number; completionTokens: number; totalTokens: number }
   timings: { retrieveMs: number; rerankMs?: number; generateMs: number; totalMs: number }
@@ -76,6 +86,7 @@ interface EvalRow {
   id: string
   question: string
   note: string
+  expectedDocId: string | null
   expectedPages: number[]
   negative: boolean
   hit: boolean | null
@@ -83,15 +94,26 @@ interface EvalRow {
   precision: number | null
   reciprocalRank: number | null
   firstRelevantRank: number | null
-  retrievedPages: { page: number; score: number; denseScore?: number; bm25Score?: number; rerankScore?: number; rrfRank?: number }[]
+  retrievedPages: {
+    docId: string
+    page: number
+    score: number
+    denseScore?: number
+    bm25Score?: number
+    rerankScore?: number
+    rrfRank?: number
+  }[]
   top1Score: number
   rejectionScore: number
+  top1Logit?: number
+  logitRejected?: boolean
   rejected?: boolean
 }
 
 interface EvalSummary {
   topK: number
   threshold: number
+  logitThreshold?: number
   scoreScale: 'cosine' | 'bm25' | 'rrf' | 'rerank'
   total: number
   positive: number
@@ -101,14 +123,24 @@ interface EvalSummary {
   precisionAtK: number
   mrrAtK: number
   negativeRejected: number
+  logitRejected?: number
 }
 
 interface ComparisonRow {
   mode: Mode
   summary: EvalSummary
   q02FirstRelevantRank: number | null
+  top1HitRate: number
   rerankMs?: number
-  logitSeparation?: { minPositive: number; maxNegative: number }
+  logitSeparation?: { minPositive: number; maxNegative: number; suggestedThreshold: number }
+}
+
+interface ProbeRow {
+  window: number
+  rerankMs: number
+  scoredCount: number
+  top1HitRate: number
+  negativeRejected: number
 }
 
 interface EvalReport {
@@ -133,7 +165,7 @@ function ModeSelect({ value, onChange }: { value: Mode; onChange: (m: Mode) => v
 
 function hitScoreLabel(h: Hit, mode: Mode): string {
   if (mode === 'rerank') {
-    return `重排 logit ${h.rerankScore?.toFixed(3) ?? '-'} · RRF #${h.rrfRank ?? '-'} · 向量 #${h.denseRank ?? '-'} (${h.denseScore?.toFixed(3) ?? '-'}) · BM25 #${h.bm25Rank ?? '-'}`
+    return `logit ${h.rerankScore?.toFixed(3) ?? '-'} · RRF #${h.rrfRank ?? '-'} · 向量 #${h.denseRank ?? '-'} (${h.denseScore?.toFixed(3) ?? '-'}) · BM25 #${h.bm25Rank ?? '-'}`
   }
   if (mode === 'hybrid') {
     return `RRF ${h.score.toFixed(4)} · 向量 #${h.denseRank ?? '-'} (${h.denseScore?.toFixed(3) ?? '-'}) · BM25 #${h.bm25Rank ?? '-'} (${h.bm25Score?.toFixed(3) ?? '-'})`
@@ -143,7 +175,6 @@ function hitScoreLabel(h: Hit, mode: Mode): string {
 
 function barWidth(h: Hit, mode: Mode): string {
   if (mode === 'rerank') {
-    // logit 经 sigmoid 映射到 0–100%，仅用于条形长度的相对展示，不改变排序
     const x = h.rerankScore ?? 0
     return `${(1 / (1 + Math.exp(-x))) * 100}%`
   }
@@ -155,10 +186,13 @@ export default function Home() {
   const [file, setFile] = useState<File | null>(null)
   const [size, setSize] = useState(320)
   const [overlap, setOverlap] = useState(48)
+  const [customDocId, setCustomDocId] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
-  const [result, setResult] = useState<IngestResult | null>(null)
+  const [library, setLibrary] = useState<LibraryView | null>(null)
+  const [scopeDocIds, setScopeDocIds] = useState<string[]>([])
+
   const [query, setQuery] = useState('')
   const [topK, setTopK] = useState(3)
   const [searchMode, setSearchMode] = useState<Mode>('rerank')
@@ -170,6 +204,8 @@ export default function Home() {
   const [question, setQuestion] = useState('')
   const [askTopK, setAskTopK] = useState(3)
   const [askMode, setAskMode] = useState<Mode>('rerank')
+  const [useLogitGuard, setUseLogitGuard] = useState(false)
+  const [logitThreshold, setLogitThreshold] = useState(0)
   const [askBusy, setAskBusy] = useState(false)
   const [askResult, setAskResult] = useState<AskResult | null>(null)
 
@@ -179,22 +215,28 @@ export default function Home() {
   const bm25Threshold = 2.0
   const [compare, setCompare] = useState(true)
   const [checkRefusal, setCheckRefusal] = useState(true)
+  const [windowProbe, setWindowProbe] = useState(true)
   const [evalBusy, setEvalBusy] = useState(false)
   const [evalReport, setEvalReport] = useState<EvalReport | null>(null)
   const [comparison, setComparison] = useState<ComparisonRow[] | null>(null)
+  const [probeRows, setProbeRows] = useState<ProbeRow[] | null>(null)
 
-  useEffect(() => {
-    fetch('/api/index')
-      .then((r) => r.json())
-      .then((d: { index: IndexView | null }) => {
-        if (d.index) {
-          setResult({ ...d.index, totalMs: d.index.pages.parseMs + d.index.chunks.chunkMs + d.index.embedMs })
-          setSize(d.index.chunks.size)
-          setOverlap(d.index.chunks.overlap)
-        }
-      })
-      .catch(() => {})
-  }, [])
+  async function refreshLibrary() {
+    const res = await fetch('/api/index')
+    const data = await res.json() as { library: LibraryView }
+    setLibrary(data.library)
+    if (data.library.documents[0]) {
+      setSize(data.library.documents[0].chunks.size)
+      setOverlap(data.library.documents[0].chunks.overlap)
+    }
+    setScopeDocIds((prev) => prev.filter((id) => data.library.documents.some((d) => d.docId === id)))
+  }
+
+  useEffect(() => { refreshLibrary().catch(() => {}) }, [])
+
+  function toggleScope(docId: string) {
+    setScopeDocIds((prev) => prev.includes(docId) ? prev.filter((id) => id !== docId) : [...prev, docId])
+  }
 
   async function handleIngest() {
     if (!file) return setError('请先选择 PDF 文件')
@@ -205,19 +247,44 @@ export default function Home() {
     setAskResult(null)
     setEvalReport(null)
     setComparison(null)
+    setProbeRows(null)
     try {
       const form = new FormData()
       form.append('file', file)
       form.append('size', String(size))
       form.append('overlap', String(overlap))
+      if (customDocId.trim()) form.append('docId', customDocId.trim())
       const res = await fetch('/api/ingest', { method: 'POST', body: form })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '入库失败')
-      setResult(data as IngestResult)
-      setStatus(`入库完成：${data.filename}（${data.chunks.count} 块）`)
+      await refreshLibrary()
+      setCustomDocId('')
+      setStatus(`${data.replaced ? '已替换' : '已追加'}：${data.filename}（docId=${data.docId}，${data.chunks.count} 块）`)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setStatus('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleDelete(docId: string) {
+    setBusy(true)
+    setError('')
+    try {
+      const res = await fetch(`/api/index?docId=${encodeURIComponent(docId)}`, { method: 'DELETE' })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? '删除失败')
+      setLibrary(data.library as LibraryView)
+      setScopeDocIds((prev) => prev.filter((id) => id !== docId))
+      setHits(null)
+      setAskResult(null)
+      setEvalReport(null)
+      setComparison(null)
+      setProbeRows(null)
+      setStatus(`已从索引库移除文档：${docId}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
     }
@@ -231,7 +298,7 @@ export default function Home() {
       const res = await fetch('/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, topK, mode: searchMode, rrfK, rerankWindow }),
+        body: JSON.stringify({ query, topK, mode: searchMode, rrfK, rerankWindow, docIds: scopeDocIds }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '检索失败')
@@ -253,7 +320,14 @@ export default function Home() {
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, topK: askTopK, mode: askMode, rerankWindow }),
+        body: JSON.stringify({
+          question,
+          topK: askTopK,
+          mode: askMode,
+          rerankWindow,
+          docIds: scopeDocIds,
+          ...(useLogitGuard && askMode === 'rerank' ? { rerankThreshold: logitThreshold } : {}),
+        }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '问答失败')
@@ -279,14 +353,18 @@ export default function Home() {
           bm25Threshold,
           checkRefusal,
           compare,
+          windowProbe,
           rrfK,
           rerankWindow,
+          docIds: scopeDocIds,
+          logitThreshold,
         }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '评测失败')
       setEvalReport(data.report as EvalReport)
       setComparison((data.comparison as ComparisonRow[] | undefined) ?? null)
+      setProbeRows((data.windowProbe as ProbeRow[] | undefined) ?? null)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -294,18 +372,24 @@ export default function Home() {
     }
   }
 
-  const items = result?.items ?? []
+  const documents = library?.documents ?? []
+  const scopedDocuments = scopeDocIds.length === 0
+    ? documents
+    : documents.filter((d) => scopeDocIds.includes(d.docId))
+  const scopeLabel = scopeDocIds.length === 0
+    ? `全部 ${documents.length} 份文档`
+    : scopedDocuments.map((d) => shortDoc(d.docId)).join(' + ')
 
   return (
     <div className="wrap">
       <header>
-        <h1>项目② PDF 知识库问答 · W4 Day1</h1>
-        <p>离线入库 → BM25 + 稠密向量 RRF 混合召回 → 交叉编码器重排 → 带引用生成 → 四模式评测对照</p>
+        <h1>项目② PDF 知识库问答 · W4 Day2</h1>
+        <p>多文档索引与 docId 隔离 → 范围过滤召回 → 交叉编码器精排 → 跨文档带引用问答 → logit 拒答标定与窗口探针</p>
       </header>
 
       <section className="panel">
         <div className="panel-head">
-          <h2>1. 上传 PDF 并入库</h2>
+          <h2>1. 上传 PDF 并追加入库</h2>
           <span className="stage-tag">解析 · 分块 · 向量化</span>
         </div>
         <div className="upload-row">
@@ -317,72 +401,68 @@ export default function Home() {
         <div className="opts">
           <label>块大小 <input type="number" value={size} min={80} max={2000} onChange={(e) => setSize(Number(e.target.value))} /> 字</label>
           <label>重叠 <input type="number" value={overlap} min={0} max={1000} onChange={(e) => setOverlap(Number(e.target.value))} /> 字</label>
-          <span className="hint">逐页切块，块不跨页以保证页码可引用；重叠避免语义被切断</span>
+          <label>自定义 docId <input className="docid-input" type="text" placeholder="留空由文件名派生" value={customDocId} onChange={(e) => setCustomDocId(e.target.value)} /></label>
+          <span className="hint">同名文档重复入库将替换该 docId，其余文档不受影响</span>
         </div>
         {status && <div className="status">{status}</div>}
         {error && <div className="error">{error}</div>}
       </section>
 
-      {result && (
+      <section className="panel">
+        <div className="panel-head">
+          <h2>2. 文档库 · {documents.length} 份 / 检索范围：{scopeLabel}</h2>
+          <button className="ghost" onClick={() => setScopeDocIds([])} disabled={scopeDocIds.length === 0}>全部文档</button>
+        </div>
+        <div className="hint" style={{ marginTop: 0 }}>勾选要参与检索的文档；未勾选任何文档时默认检索全库。所有块 ID 含 docId 前缀，页码按文档独立编号。</div>
+        <div className="doc-list">
+          {documents.map((d) => (
+            <div className={`doc-item ${scopeDocIds.includes(d.docId) ? 'selected' : ''}`} key={d.docId}>
+              <label className="doc-check">
+                <input type="checkbox" checked={scopeDocIds.includes(d.docId)} onChange={() => toggleScope(d.docId)} />
+                <span className="doc-name">{d.filename}</span>
+                <span className="badge">{d.docId}</span>
+              </label>
+              <span className="doc-meta">
+                {d.pages.totalPages} 页 · {d.chunks.count} 块 · {d.embedding.dimension} 维 · {d.pages.chars} 字 · {new Date(d.createdAt).toLocaleString('zh-CN')}
+              </span>
+              <button className="ghost small" onClick={() => handleDelete(d.docId)} disabled={busy}>移除</button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {documents.length > 0 && (
         <>
           <section className="panel">
             <div className="panel-head">
-              <h2>2. 管线统计 · {result.filename}</h2>
-              <span className="stage-tag">{result.embedding.provider} / {result.embedding.model}</span>
-            </div>
-            <div className="stats">
-              <div className="stat">
-                <div className="k">PDF 页数</div>
-                <div className="v">{result.pages.totalPages}</div>
-                <div className="sub">有效文字 {result.pages.nonEmptyPages} 页 · {result.pages.chars} 字</div>
-              </div>
-              <div className="stat">
-                <div className="k">分块数</div>
-                <div className="v">{result.chunks.count}</div>
-                <div className="sub">均长 {result.chunks.avgChars} 字 · {result.chunks.minChars}–{result.chunks.maxChars}</div>
-              </div>
-              <div className="stat">
-                <div className="k">向量维度</div>
-                <div className="v">{result.embedding.dimension}</div>
-                <div className="sub">CLS pooling · L2 归一化</div>
-              </div>
-              <div className="stat">
-                <div className="k">耗时分解</div>
-                <div className="v">{result.totalMs} ms</div>
-                <div className="sub">解析 {result.pages.parseMs} / 分块 {result.chunks.chunkMs} / 向量 {result.embedMs}</div>
-              </div>
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel-head">
-              <h2>3. 分块预览</h2>
-              <button className="ghost" onClick={() => { setResult(null); setHits(null); setAskResult(null); setEvalReport(null); setComparison(null) }}>收起</button>
+              <h2>3. 分块预览 · {scopedDocuments.length} 份文档</h2>
+              <span className="stage-tag">{scopedDocuments.reduce((n, d) => n + d.items.length, 0)} 块</span>
             </div>
             <div className="chunk-list">
-              {items.map((c) => (
+              {scopedDocuments.flatMap((d) => d.items.map((c) => (
                 <div className="chunk" key={c.id}>
                   <div className="chunk-head">
-                    <span className="badge">第 {c.page} 页</span>
+                    <span className="badge">{shortDoc(c.docId)}</span>
+                    <span>第 {c.page} 页</span>
                     <span>#{c.index}</span>
                     <span>{c.chars} 字</span>
                   </div>
                   <p>{c.text}</p>
                   <div className="vector-preview">vector[0..7] = [{c.vectorPreview.join(', ')}]</div>
                 </div>
-              ))}
+              )))}
             </div>
           </section>
 
           <section className="panel">
             <div className="panel-head">
               <h2>4. 混合检索自检</h2>
-              <span className="stage-tag">RRF 融合 + 交叉编码器精排</span>
+              <span className="stage-tag">范围：{scopeLabel}</span>
             </div>
             <div className="search-row">
               <input
                 type="text"
-                placeholder="输入与文档相关的词句，检验混合召回是否命中正确分块"
+                placeholder="输入与文档相关的词句，检验跨文档召回是否命中正确文档与页码"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') handleSearch() }}
@@ -404,7 +484,7 @@ export default function Home() {
                 {hits.map((h) => (
                   <div className="hit" key={h.chunkId}>
                     <div className="hit-head">
-                      <span>第 {h.page} 页 · {h.chunkId}</span>
+                      <span><span className="badge">{shortDoc(h.docId)}</span> 第 {h.page} 页 · {h.chunkId}</span>
                       <span className="score">{hitScoreLabel(h, searchMode)}</span>
                     </div>
                     <div className="bar"><span style={{ width: barWidth(h, searchMode) }} /></div>
@@ -417,13 +497,13 @@ export default function Home() {
 
           <section className="panel">
             <div className="panel-head">
-              <h2>5. 带引用问答（混合召回 → DeepSeek）</h2>
-              <span className="stage-tag">RAG 在线链路</span>
+              <h2>5. 跨文档带引用问答</h2>
+              <span className="stage-tag">docId 隔离 → 召回 → DeepSeek</span>
             </div>
             <div className="search-row">
               <input
                 type="text"
-                placeholder="基于当前 PDF 提问，答案按 [n] 标注引用来源"
+                placeholder="基于选中文档提问，答案按 [n] 标注文档与页码"
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') handleAsk() }}
@@ -434,10 +514,17 @@ export default function Home() {
               </select>
               <button onClick={handleAsk} disabled={askBusy}>{askBusy ? '生成中…' : '提问'}</button>
             </div>
+            <div className="opts">
+              <label className="check-label"><input type="checkbox" checked={useLogitGuard} onChange={(e) => setUseLogitGuard(e.target.checked)} /> 启用 logit 拒答门槛（仅重排模式）</label>
+              <label>阈值 <input type="number" step="0.5" value={logitThreshold} onChange={(e) => setLogitThreshold(Number(e.target.value))} /></label>
+              <span className="hint">命中门槛时直接返回「资料中未提及」，不调用大模型</span>
+            </div>
             {askResult && (
               <div className="answer-box">
                 <div className="answer-head">
-                  <span className="stage-tag">{askResult.model} · {MODE_LABEL[askResult.mode]}</span>
+                  <span className="stage-tag">
+                    {askResult.model} · {MODE_LABEL[askResult.mode]}{(askResult.rejectedByLogit ? ' · logit 拦截' : '')}
+                  </span>
                   <span className="meta">
                     召回 {askResult.timings.retrieveMs} ms（含重排 {askResult.timings.rerankMs ?? 0} ms）· 生成 {askResult.timings.generateMs} ms ·
                     合计 {askResult.timings.totalMs} ms · tokens {askResult.usage.totalTokens}
@@ -451,7 +538,7 @@ export default function Home() {
                   askResult.citations.map((c) => (
                     <div className="hit" key={`cite-${c.number}`}>
                       <div className="hit-head">
-                        <span><span className="badge">[{c.number}]</span> 第 {c.page} 页 · {c.chunkId}</span>
+                        <span><span className="badge">[{c.number}]</span> <span className="badge">{shortDoc(c.docId)}</span> 第 {c.page} 页 · {c.chunkId}</span>
                         <span className="score">{hitScoreLabel(c, askResult.mode)}</span>
                       </div>
                       <p>{c.text}</p>
@@ -464,7 +551,7 @@ export default function Home() {
 
           <section className="panel">
             <div className="panel-head">
-              <h2>6. 最小召回评测集</h2>
+              <h2>6. 跨文档召回评测集</h2>
               <span className="stage-tag">Hit@K · Recall@K · MRR@K</span>
             </div>
             <div className="eval-controls">
@@ -477,16 +564,20 @@ export default function Home() {
               <label>余弦阈值
                 <input type="number" step="0.01" min="0" max="1" value={evalThreshold} onChange={(e) => setEvalThreshold(Number(e.target.value))} />
               </label>
+              <label>logit 拒答阈值
+                <input type="number" step="0.5" value={logitThreshold} onChange={(e) => setLogitThreshold(Number(e.target.value))} />
+              </label>
               <label>RRF k
-                <input type="number" step="1" min="1" max="1000" value={rrfK} onChange={(e) => setRrfK(Number(e.target.value))} />
+                <input type="number" step="1" min="1" max={1000} value={rrfK} onChange={(e) => setRrfK(Number(e.target.value))} />
               </label>
               <label>重排候选
-                <input type="number" step="1" min="1" max="20" value={rerankWindow} onChange={(e) => setRerankWindow(Number(e.target.value))} />
+                <input type="number" step="1" min={1} max={20} value={rerankWindow} onChange={(e) => setRerankWindow(Number(e.target.value))} />
               </label>
               <label className="check-label"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> 四模式对照</label>
               <label className="check-label"><input type="checkbox" checked={checkRefusal} onChange={(e) => setCheckRefusal(e.target.checked)} /> 抽检模型拒答</label>
+              <label className="check-label"><input type="checkbox" checked={windowProbe} onChange={(e) => setWindowProbe(e.target.checked)} /> 窗口 5/10/20 探针</label>
               <button onClick={handleEval} disabled={evalBusy}>{evalBusy ? '评测中…' : '运行评测'}</button>
-              <span className="hint">18 正 + 3 负；hybrid 按 RRF、rerank 按交叉编码器 logit 排序，拒答均回退余弦 0.55；BM25 分数无上界，单独用 2.0 校准</span>
+              <span className="hint">32 正 + 6 负；相关性按「docId + 页码」双键判定，拒答同时给出余弦阈值与 logit 阈值两套结果</span>
             </div>
             {evalReport && (
               <>
@@ -494,7 +585,7 @@ export default function Home() {
                   <div className="table-wrap">
                     <table className="eval-table">
                       <thead>
-                        <tr><th>检索模式</th><th>Hit@{evalTopK}</th><th>Recall@{evalTopK}</th><th>Precision@{evalTopK}</th><th>MRR@{evalTopK}</th><th>阈值拒答</th><th>Q02 首个相关排名</th><th>重排耗时</th></tr>
+                        <tr><th>检索模式</th><th>Hit@{evalTopK}</th><th>Recall@{evalTopK}</th><th>Precision@{evalTopK}</th><th>MRR@{evalTopK}</th><th>Top-1 命中率</th><th>余弦拒答</th><th>logit 拒答</th><th>Q02 首个相关</th><th>重排耗时</th></tr>
                       </thead>
                       <tbody>
                         {comparison.map((row) => (
@@ -504,7 +595,9 @@ export default function Home() {
                             <td>{row.summary.recallAtK.toFixed(4)}</td>
                             <td>{row.summary.precisionAtK.toFixed(4)}</td>
                             <td>{row.summary.mrrAtK.toFixed(4)}</td>
+                            <td>{row.top1HitRate.toFixed(4)}</td>
                             <td>{row.summary.negativeRejected} / {row.summary.negative}</td>
+                            <td>{row.summary.logitRejected === undefined ? '—' : `${row.summary.logitRejected} / ${row.summary.negative}`}</td>
                             <td>{row.q02FirstRelevantRank === null ? '未命中' : `#${row.q02FirstRelevantRank}`}</td>
                             <td>{row.rerankMs === undefined ? '—' : `${row.rerankMs} ms`}</td>
                           </tr>
@@ -513,39 +606,58 @@ export default function Home() {
                     </table>
                     {comparison.find((r) => r.logitSeparation)?.logitSeparation && (
                       <div className="hint">
-                        重排 logit 可分性：正样本 Top-1 最小 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.minPositive.toFixed(4)} ·
-                        负样本 Top-1 最大 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.maxNegative.toFixed(4)}（阈值 0 可完全区分）
+                        跨文档 logit 可分性：正样本 Top-1 最小 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.minPositive.toFixed(4)} ·
+                        负样本 Top-1 最大 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.maxNegative.toFixed(4)} ·
+                        建议阈值 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.suggestedThreshold.toFixed(4)}
                       </div>
                     )}
                   </div>
                 )}
+                {probeRows && (
+                  <div className="table-wrap">
+                    <table className="eval-table">
+                      <thead>
+                        <tr><th>重排候选窗口</th><th>精排对数</th><th>精排耗时</th><th>代表题 Top-1 命中率</th><th>负样本 logit 拒答</th></tr>
+                      </thead>
+                      <tbody>
+                        {probeRows.map((p) => (
+                          <tr key={p.window} className={p.window === rerankWindow ? 'active-row' : ''}>
+                            <td>{p.window}</td>
+                            <td>{p.scoredCount}</td>
+                            <td>{p.rerankMs} ms</td>
+                            <td>{p.top1HitRate.toFixed(4)}</td>
+                            <td>{p.negativeRejected} / 3</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
                 <div className="stats eval-stats">
-                  <div className="stat"><div className="k">Hit@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.hitAtK.toFixed(3)}</div><div className="sub">至少命中 1 个相关页</div></div>
-                  <div className="stat"><div className="k">Recall@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.recallAtK.toFixed(3)}</div><div className="sub">相关页覆盖率</div></div>
+                  <div className="stat"><div className="k">Hit@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.hitAtK.toFixed(3)}</div><div className="sub">至少命中 1 个相关块</div></div>
+                  <div className="stat"><div className="k">Recall@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.recallAtK.toFixed(3)}</div><div className="sub">相关块覆盖率</div></div>
                   <div className="stat"><div className="k">Precision@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.precisionAtK.toFixed(3)}</div><div className="sub">Top-K 相关块占比</div></div>
                   <div className="stat"><div className="k">MRR@{evalReport.summary.topK}</div><div className="v">{evalReport.summary.mrrAtK.toFixed(3)}</div><div className="sub">首个相关结果排名倒数</div></div>
-                  <div className="stat"><div className="k">阈值拒答</div><div className="v">{evalReport.summary.negativeRejected} / {evalReport.summary.negative}</div><div className="sub">拒答分 &lt; {evalReport.summary.threshold}（{evalReport.summary.scoreScale === 'bm25' ? 'BM25' : '余弦'}）</div></div>
-                  {evalReport.refusalByPrompt && (
-                    <div className="stat"><div className="k">模型拒答</div><div className="v">{evalReport.refusalByPrompt.passed} / {evalReport.refusalByPrompt.total}</div><div className="sub">Prompt 约束 · 负样本抽检</div></div>
-                  )}
+                  <div className="stat"><div className="k">余弦阈值拒答</div><div className="v">{evalReport.summary.negativeRejected} / {evalReport.summary.negative}</div><div className="sub">拒答分 &lt; {evalReport.summary.threshold}</div></div>
+                  <div className="stat"><div className="k">logit 拒答</div><div className="v">{evalReport.summary.logitRejected ?? '—'} / {evalReport.summary.negative}</div><div className="sub">Top-1 logit &lt; {logitThreshold}</div></div>
                 </div>
                 <div className="table-wrap">
                   <table className="eval-table">
                     <thead>
-                      <tr><th>ID</th><th>问题</th><th>期望页</th><th>召回页（分数）</th><th>Hit</th><th>Recall</th><th>RR</th></tr>
+                      <tr><th>ID</th><th>问题</th><th>期望归属 / 页</th><th>召回文档与页码（分数）</th><th>Hit</th><th>Recall</th><th>RR</th></tr>
                     </thead>
                     <tbody>
                       {evalReport.rows.map((r) => (
                         <tr key={r.id} className={r.negative ? 'negative-row' : ''}>
                           <td>{r.id}</td>
                           <td>{r.question}<div className="note">{r.note}</div></td>
-                          <td>{r.negative ? '无（拒答）' : r.expectedPages.join(', ')}</td>
+                          <td>{r.negative ? '无（拒答）' : `${r.expectedDocId ? shortDoc(r.expectedDocId) : '任意'} / ${r.expectedPages.join(', ')}`}</td>
                           <td>{r.retrievedPages.map((p) => evalMode === 'rerank'
-                            ? `P${p.page}(logit ${p.rerankScore?.toFixed(2) ?? '-'} · RRF#${p.rrfRank ?? '-'} · D${p.denseScore?.toFixed(2) ?? '-'})`
+                            ? `${shortDoc(p.docId)}#P${p.page}(logit ${p.rerankScore?.toFixed(2) ?? '-'} · RRF#${p.rrfRank ?? '-'} · D${p.denseScore?.toFixed(2) ?? '-'})`
                             : evalMode === 'hybrid'
-                              ? `P${p.page}(RRF ${p.score.toFixed(3)} · D${p.denseScore?.toFixed(2) ?? '-'} · B${p.bm25Score?.toFixed(2) ?? '-'})`
-                              : `P${p.page}(${p.score.toFixed(3)})`).join(' · ')}</td>
-                          <td>{r.negative ? (r.rejected ? '拒答 ✓' : '误召回 ✗') : (r.hit ? '✓' : '✗')}</td>
+                              ? `${shortDoc(p.docId)}#P${p.page}(RRF ${p.score.toFixed(3)} · D${p.denseScore?.toFixed(2) ?? '-'} · B${p.bm25Score?.toFixed(2) ?? '-'})`
+                              : `${shortDoc(p.docId)}#P${p.page}(${p.score.toFixed(3)})`).join(' · ')}</td>
+                          <td>{r.negative ? (r.logitRejected ? 'logit 拒答 ✓' : (r.rejected ? '余弦拒答 ✓' : '误召回 ✗')) : (r.hit ? '✓' : '✗')}</td>
                           <td>{r.recall === null ? '—' : r.recall.toFixed(2)}</td>
                           <td>{r.reciprocalRank === null ? '—' : r.reciprocalRank.toFixed(2)}</td>
                         </tr>

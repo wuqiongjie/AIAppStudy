@@ -2,66 +2,77 @@
   {
     "id": "Q01",
     "question": "扫描件 PDF 为什么抽不出文字，该怎么处理？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [2],
     "note": "解析陷阱：扫描件本质是图片，需先 OCR"
   },
   {
     "id": "Q02",
     "question": "为什么不建议把所有页合并成大字符串再切块？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [2],
     "note": "逐页抽取才能标注来源页码，保证引用可定位"
   },
   {
     "id": "Q03",
     "question": "unpdf 在什么环境下运行，为什么适合 Next.js 服务端？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [2],
     "note": "跨运行时封装，无需配置 worker 文件"
   },
   {
     "id": "Q04",
     "question": "中文分块的大小和重叠一般取多少比较合适？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [3],
     "note": "200–500 字，重叠取 10%–20%"
   },
   {
     "id": "Q05",
     "question": "递归分隔符切块优先在哪些位置断开？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [3],
     "note": "双换行、单换行、标点，最后才按字符硬切"
   },
   {
     "id": "Q06",
     "question": "把块大小从 320 降到 160 会带来什么变化？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [3],
     "note": "实验记录：块数约翻倍、向量化耗时线性增加"
   },
   {
     "id": "Q07",
     "question": "bge-small-zh-v1.5 输出多少维，为什么要做 L2 归一化？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [4],
     "note": "512 维；归一化后余弦相似度等价于点积"
   },
   {
     "id": "Q08",
     "question": "本地 Embedding 如何切换到云端接口而不改业务代码？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [4],
     "note": "通过 EMBEDDING_PROVIDER 环境变量切换"
   },
   {
     "id": "Q09",
     "question": "接大模型之前怎么判断检索结果是否可靠？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [4],
     "note": "余弦相似度自检，先看 Top-K 页码与分数"
   },
   {
     "id": "Q10",
     "question": "离线入库和在线问答各自包含哪些环节？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [1],
     "note": "跨页主题：离线 5 步、在线 5 步"
   },
   {
     "id": "Q11",
     "question": "RAG 怎样降低幻觉又避免私有资料被用于训练？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [1],
     "note": "引入外部文档使答案有据可查，避免训练"
   },
@@ -82,42 +93,49 @@
   {
     "id": "Q14",
     "question": "unpdf 的 extractText 与 mergePages 选项分别起什么作用？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [2],
     "note": "专名题：精确 API 名称，检验词汇通道与重排配合"
   },
   {
     "id": "Q15",
     "question": "以 320 字块大小、48 字重叠试跑三页手册，得到多少个分块？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [3],
     "note": "数字题：精确实验参数与结果"
   },
   {
     "id": "Q16",
     "question": "如果把重叠设为 0，跨块边界的问句会怎样？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [3],
     "note": "精确措辞题：重叠为 0 的后果"
   },
   {
     "id": "Q17",
     "question": "本地 Embedding 首次运行需要下载大约多少 MB 的量化模型？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [4],
     "note": "数字题：25MB 与 512 维同页，易与维度混淆"
   },
   {
     "id": "Q18",
     "question": "通过 EMBEDDING_PROVIDER 切换云端接口时业务代码需要改动吗？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [4],
     "note": "专名题：环境变量契约"
   },
   {
     "id": "Q19",
     "question": "中文分块的重叠建议取块长的百分之多少？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [3],
     "note": "数字题：10%–20% 经验区间"
   },
   {
     "id": "Q20",
     "question": "离线链路与在线链路共享什么，不一致会导致什么后果？",
+    "docId": "sample-rag-handbook",
     "relevantPages": [1],
     "note": "跨段语义综合题：切块粒度与向量空间一致性"
   },
@@ -127,5 +145,124 @@
     "relevantPages": [],
     "negative": true,
     "note": "文档外问题：含「配置」高频词，检验词汇重叠陷阱"
+  },
+  {
+    "id": "Q22",
+    "question": "灰度放量按哪三个比例递进，每一档至少观察多久？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [1],
+    "note": "第二份文档：5% / 25% / 100%，每档 10 分钟"
+  },
+  {
+    "id": "Q23",
+    "question": "生产发布的窗口时间是什么，周五几点之后禁止发布？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [1],
+    "note": "第二份文档：工作日 10:00–16:00，周五 16:00 后禁发"
+  },
+  {
+    "id": "Q24",
+    "question": "健康检查每隔多少秒探测一次，连续几次失败会触发自动回滚？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [2],
+    "note": "第二份文档：20 秒 / 连续 3 次"
+  },
+  {
+    "id": "Q25",
+    "question": "手动回滚的响应窗口是多久，平台保留最近多少个可回滚版本？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [2],
+    "note": "第二份文档：15 分钟 / 10 个版本"
+  },
+  {
+    "id": "Q26",
+    "question": "502 和 504 错误码分别表示什么含义？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [2],
+    "note": "第二份文档：网关无有效响应 / 上游处理超时"
+  },
+  {
+    "id": "Q27",
+    "question": "CDN 缓存 TTL 统一设为多少秒，index.html 使用什么响应头？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [3],
+    "note": "第二份文档：300 秒 / Cache-Control: no-cache"
+  },
+  {
+    "id": "Q28",
+    "question": "跨域预检请求 OPTIONS 的缓存时间是多少秒？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [3],
+    "note": "第二份文档数字题：600 秒，与 300 秒 TTL 同页易混"
+  },
+  {
+    "id": "Q29",
+    "question": "P1 级故障要求几分钟内响应、几分钟内止损？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [4],
+    "note": "第二份文档：5 分钟 / 30 分钟"
+  },
+  {
+    "id": "Q30",
+    "question": "SSE 长连接的心跳间隔、空闲超时分别是多少，断线重连必须携带什么？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [4],
+    "note": "第二份文档：25 秒 / 60 秒 / lastEventId"
+  },
+  {
+    "id": "Q31",
+    "question": "应用日志在线保留多少天，关键审计日志归档多少天？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [4],
+    "note": "第二份文档：14 天 / 180 天"
+  },
+  {
+    "id": "Q32",
+    "question": "两份手册都提到配置，其中把 CDN 缓存 TTL 定为 300 秒的是哪份文档的哪一页？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [3],
+    "note": "跨文档归属题：高频词「配置」在两库中均有分布"
+  },
+  {
+    "id": "Q33",
+    "question": "关于中文分块重叠建议取块长 10% 到 20% 的规定出自哪份文档？",
+    "docId": "sample-rag-handbook",
+    "relevantPages": [3],
+    "note": "跨文档归属题：答案在第一份手册，需与第二份文档区分"
+  },
+  {
+    "id": "Q34",
+    "question": "本地 Embedding 首次下载约 25MB 量化模型的说明在哪份文档里？",
+    "docId": "sample-rag-handbook",
+    "relevantPages": [4],
+    "note": "跨文档数字题：25MB 与发布手册的 25% 灰度形成干扰"
+  },
+  {
+    "id": "Q35",
+    "question": "规定流式断线重连须携带 lastEventId 的是哪份文档的第几页？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [4],
+    "note": "跨文档专名题：SSE 与流式概念同时出现在两份手册"
+  },
+  {
+    "id": "Q36",
+    "question": "如何给 Kubernetes 配置 livenessProbe 与 readinessProbe 的探测周期？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "强干扰负样本：与发布手册 P2「健康检查每 20 秒探测一次」高度词汇重叠"
+  },
+  {
+    "id": "Q37",
+    "question": "怎样用 WebLLM 在浏览器里跑本地大模型并量化到 25MB？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "强干扰负样本：拼接 RAG 手册 P4 的「25MB」「本地」「量化」与文档外实体 WebLLM"
+  },
+  {
+    "id": "Q38",
+    "question": "如何为 PostgreSQL 配置主从复制与 WAL 归档？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "文档外问题：含「配置」「归档」等跨库高频词"
   }
 ]

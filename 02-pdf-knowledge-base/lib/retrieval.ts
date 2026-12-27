@@ -1,8 +1,8 @@
 import { buildBM25Index, searchBM25, type BM25Index } from './bm25'
 import { getEmbedder } from './embedding'
 import { getReranker } from './reranker'
-import type { EmbeddingInfo, IndexState, SearchHit } from './types'
-import { loadIndex, searchTopK } from './vector-store'
+import type { DocumentState, EmbeddingInfo, EmbeddedChunk, LibraryState, SearchHit } from './types'
+import { loadLibrary, searchTopK, selectDocuments } from './vector-store'
 
 /** 检索模式：纯稠密、纯关键词、混合融合、混合召回后交叉编码器重排 */
 export type RetrievalMode = 'dense' | 'bm25' | 'hybrid' | 'rerank'
@@ -22,6 +22,8 @@ export interface RetrievalOptions {
   fusionWindow?: number
   /** 重排候选窗口：RRF 融合后取前 N 条送交叉编码器 */
   rerankWindow?: number
+  /** 检索范围：docId 列表；空数组或未传表示检索全部文档 */
+  docIds?: string[]
 }
 
 export interface RerankMeta {
@@ -31,18 +33,29 @@ export interface RerankMeta {
 }
 
 export interface RetrievalContext {
-  index: IndexState
+  library: LibraryState
+  /** 本次检索范围内的文档 */
+  documents: DocumentState[]
+  /** 本次检索范围内的全部块（docId 隔离后合并） */
+  items: EmbeddedChunk[]
+  docIds: string[]
+  /** 兼容旧版单文档入口：指向范围内第一份文档 */
+  index: DocumentState
   vectors?: number[][]
+  /** 按查询文本索引的向量缓存，支持同一上下文下的子集/重排复用 */
+  queryVectors?: Map<string, number[]>
   bm25Index?: BM25Index
 }
 
-/** 检索前置条件：索引存在且向量模型与索引维度一致 */
-export function assertCompatible(embedderInfo: EmbeddingInfo, index: IndexState): void {
-  if (embedderInfo.dimension !== 0 && embedderInfo.dimension !== index.embedding.dimension) {
-    throw new RetrievalError(
-      `当前模型维度 ${embedderInfo.dimension} 与索引维度 ${index.embedding.dimension} 不一致，请重新入库`,
-      409,
-    )
+/** 检索前置条件：范围内所有文档的向量模型与索引维度一致 */
+export function assertCompatible(embedderInfo: EmbeddingInfo, documents: DocumentState[]): void {
+  for (const doc of documents) {
+    if (embedderInfo.dimension !== 0 && embedderInfo.dimension !== doc.embedding.dimension) {
+      throw new RetrievalError(
+        `文档 ${doc.filename} 索引维度 ${doc.embedding.dimension} 与当前模型维度 ${embedderInfo.dimension} 不一致，请重新入库`,
+        409,
+      )
+    }
   }
 }
 
@@ -50,6 +63,15 @@ export function parseRetrievalMode(value: unknown, fallback: RetrievalMode = 'hy
   if (value === undefined || value === null || value === '') return fallback
   if (value === 'dense' || value === 'bm25' || value === 'hybrid' || value === 'rerank') return value
   throw new RetrievalError('mode 仅支持 dense / bm25 / hybrid / rerank', 400)
+}
+
+export function parseDocIds(value: unknown): string[] {
+  if (value === undefined || value === null || value === '') return []
+  if (typeof value === 'string') return [value.trim()].filter(Boolean)
+  if (Array.isArray(value) && value.every((v) => typeof v === 'string')) {
+    return value.map((v) => v.trim()).filter(Boolean)
+  }
+  throw new RetrievalError('docIds 须为文档 ID 字符串或其数组', 400)
 }
 
 export class RetrievalError extends Error {
@@ -95,28 +117,50 @@ export function rrfFuse(
   }
   return [...merged.values()]
     .sort(
-      (a, b) => b.rrfScore - a.rrfScore || (b.denseScore ?? 0) - (a.denseScore ?? 0) || a.index - b.index,
+      (a, b) =>
+        b.rrfScore - a.rrfScore ||
+        (b.denseScore ?? 0) - (a.denseScore ?? 0) ||
+        `${a.docId}:${a.index}`.localeCompare(`${b.docId}:${b.index}`),
     )
     .map((hit, idx) => ({ ...hit, score: hit.rrfScore, rrfRank: idx + 1 }))
 }
 
-/** 准备检索所需的索引与中间产物：向量一次算完，供 dense / bm25 / hybrid 对照复用 */
+/** 准备检索所需的索引与中间产物：先做 docId 范围隔离，再向量化与建 BM25 索引 */
 export async function prepareRetrieval(
   queries: string[],
   options: RetrievalOptions = {},
 ): Promise<RetrievalContext> {
-  const { mode = 'hybrid' } = options
-  const index = await loadIndex()
-  if (!index) throw new RetrievalError('尚未入库，请先上传 PDF', 404)
+  const { mode = 'hybrid', docIds = [] } = options
+  const library = await loadLibrary()
+  if (library.documents.length === 0) throw new RetrievalError('尚未入库，请先上传 PDF', 404)
 
-  const ctx: RetrievalContext = { index }
+  let documents: DocumentState[]
+  try {
+    documents = selectDocuments(library, docIds)
+  } catch (err) {
+    throw new RetrievalError(err instanceof Error ? err.message : String(err), 404)
+  }
+  if (documents.length === 0) throw new RetrievalError('检索范围内没有文档', 404)
+
+  const items = documents.flatMap((d) => d.items)
+  const ctx: RetrievalContext = {
+    library,
+    documents,
+    items,
+    docIds: documents.map((d) => d.docId),
+    index: documents[0],
+  }
   if (mode !== 'bm25') {
     const embedder = getEmbedder()
-    assertCompatible(embedder.info, index)
-    ctx.vectors = await embedder.embed(queries)
+    assertCompatible(embedder.info, documents)
+    const unique = [...new Set(queries)]
+    const uniqueVectors = await embedder.embed(unique)
+    const map = new Map(unique.map((q, i) => [q, uniqueVectors[i]]))
+    ctx.queryVectors = map
+    ctx.vectors = queries.map((q) => map.get(q)!)
   }
   if (mode !== 'dense') {
-    ctx.bm25Index = buildBM25Index(index.items)
+    ctx.bm25Index = buildBM25Index(items)
   }
   return ctx
 }
@@ -141,15 +185,16 @@ export function runRetrieval(
   const bm25Lists: SearchHit[][] = []
 
   if (mode !== 'bm25') {
-    if (!ctx.vectors) throw new RetrievalError('缺少查询向量，无法执行稠密检索', 500)
     denseLists.push(
-      ...ctx.vectors.map((v) =>
-        searchTopK(v, ctx.index.items, fusionWindow).map((hit, idx) => ({
+      ...queries.map((q, i) => {
+        const v = ctx.queryVectors?.get(q) ?? ctx.vectors?.[i]
+        if (!v) throw new RetrievalError('缺少查询向量，无法执行稠密检索', 500)
+        return searchTopK(v, ctx.items, fusionWindow).map((hit, idx) => ({
           ...hit,
           denseScore: hit.score,
           denseRank: idx + 1,
-        })),
-      ),
+        }))
+      }),
     )
   }
   if (mode !== 'dense') {
@@ -212,16 +257,23 @@ export async function retrieveQueries(
   queries: string[],
   topK: number,
   options: RetrievalOptions = {},
-): Promise<{ index: IndexState; results: SearchHit[][]; retrieveMs: number; mode: RetrievalMode; rerank?: RerankMeta }> {
+): Promise<{
+  index: DocumentState
+  docIds: string[]
+  results: SearchHit[][]
+  retrieveMs: number
+  mode: RetrievalMode
+  rerank?: RerankMeta
+}> {
   const mode = parseRetrievalMode(options.mode)
   const t0 = Date.now()
   const ctx = await prepareRetrieval(queries, { ...options, mode })
   const candidates = runRetrieval(ctx, queries, topK, { ...options, mode })
   if (mode === 'rerank') {
     const { results, meta } = await rerankCandidates(queries, candidates, topK)
-    return { index: ctx.index, results, retrieveMs: Date.now() - t0, mode, rerank: meta }
+    return { index: ctx.index, docIds: ctx.docIds, results, retrieveMs: Date.now() - t0, mode, rerank: meta }
   }
-  return { index: ctx.index, results: candidates, retrieveMs: Date.now() - t0, mode }
+  return { index: ctx.index, docIds: ctx.docIds, results: candidates, retrieveMs: Date.now() - t0, mode }
 }
 
 /** 单条问题的检索，供 /api/search 与 /api/ask 共用 */
@@ -229,7 +281,14 @@ export async function retrieveOne(
   query: string,
   topK: number,
   options: RetrievalOptions = {},
-): Promise<{ index: IndexState; hits: SearchHit[]; retrieveMs: number; mode: RetrievalMode; rerank?: RerankMeta }> {
-  const { index, results, retrieveMs, mode, rerank } = await retrieveQueries([query], topK, options)
-  return { index, hits: results[0], retrieveMs, mode, rerank }
+): Promise<{
+  index: DocumentState
+  docIds: string[]
+  hits: SearchHit[]
+  retrieveMs: number
+  mode: RetrievalMode
+  rerank?: RerankMeta
+}> {
+  const { index, docIds, results, retrieveMs, mode, rerank } = await retrieveQueries([query], topK, options)
+  return { index, docIds, hits: results[0], retrieveMs, mode, rerank }
 }

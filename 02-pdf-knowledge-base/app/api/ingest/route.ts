@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server'
 import { chunkPages, validateChunkOptions } from '@/lib/chunker'
 import { getEmbedder } from '@/lib/embedding'
 import { parsePdf } from '@/lib/pdf'
-import { saveIndex } from '@/lib/vector-store'
-import type { EmbeddedChunk, IndexState } from '@/lib/types'
+import { docIdFromFilename, loadLibrary, saveDocument } from '@/lib/vector-store'
+import type { EmbeddedChunk, DocumentState } from '@/lib/types'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -36,10 +36,17 @@ export async function POST(request: Request) {
       return raw === null || raw === '' ? undefined : Number(raw)
     }
     const options = validateChunkOptions({ size: num('size'), overlap: num('overlap') })
+    const customDocId = typeof form.get('docId') === 'string' ? String(form.get('docId')).trim() : ''
+    const docId = customDocId || docIdFromFilename(file.name)
+    if (!/^[a-zA-Z0-9\u4e00-\u9fff_-]{1,80}$/.test(docId)) {
+      return NextResponse.json({ error: 'docId 仅允许字母、数字、中文、下划线与连字符（≤80 字）' }, { status: 400 })
+    }
+    const existing = await loadLibrary()
+    const replaced = existing.documents.some((d) => d.docId === docId)
 
     // 三段管线：解析 → 分块 → Embedding，每段耗时单独透出便于观察瓶颈
     const { pages, stats: parseStats } = await parsePdf(bytes)
-    const { chunks, stats: chunkStats } = chunkPages(pages, options)
+    const { chunks, stats: chunkStats } = chunkPages(pages, options, docId, file.name)
 
     const embedder = getEmbedder()
     const te = Date.now()
@@ -60,8 +67,8 @@ export async function POST(request: Request) {
     }
 
     const items: EmbeddedChunk[] = chunks.map((c, i) => ({ ...c, vector: vectors[i] }))
-    const state: IndexState = {
-      docId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    const state: DocumentState = {
+      docId,
       filename: file.name,
       createdAt: new Date().toISOString(),
       pages: parseStats,
@@ -70,11 +77,13 @@ export async function POST(request: Request) {
       embedMs,
       items,
     }
-    await saveIndex(state)
+    await saveDocument(state)
 
     return NextResponse.json({
       docId: state.docId,
       filename: state.filename,
+      replaced,
+      documentCount: existing.documents.length + (replaced ? 0 : 1),
       pages: parseStats,
       chunks: chunkStats,
       embedding: embeddingInfo,
@@ -87,7 +96,7 @@ export async function POST(request: Request) {
     })
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    const status = /未从 PDF|size 须|overlap 须/.test(message) ? 400 : 500
+    const status = /未从 PDF|size 须|overlap 须|docId 仅允许/.test(message) ? 400 : 500
     return NextResponse.json({ error: message }, { status })
   }
 }

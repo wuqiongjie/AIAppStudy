@@ -61,6 +61,8 @@ function overlapTail(text: string, overlap: number): string {
 export function chunkPages(
   pages: PageText[],
   options: ChunkOptions,
+  docId: string,
+  docName = docId,
 ): { chunks: Chunk[]; stats: ChunkStats } {
   const t0 = Date.now()
   const { size, overlap } = options
@@ -100,7 +102,9 @@ export function chunkPages(
       const content = chunkText.trim()
       if (!content) return
       chunks.push({
-        id: `p${page}-c${i}`,
+        id: `${docId}:p${page}-c${i}`,
+        docId,
+        docName,
         index: chunks.length,
         page,
         text: content,

@@ -3,7 +3,12 @@ import type { SearchHit } from './types'
 export interface EvalCase {
   id: string
   question: string
+  /** 相关页码（1-based）；负样本为空数组 */
   relevantPages: number[]
+  /** 期望答案所属文档 ID；缺省表示仅按页码判定（兼容 W4 Day1 旧题） */
+  docId?: string
+  /** 单题检索范围限制（可选），用于验证 docId 过滤 */
+  scopeDocIds?: string[]
   negative?: boolean
   note?: string
 }
@@ -12,6 +17,7 @@ export interface EvalRow {
   id: string
   question: string
   note: string
+  expectedDocId: string | null
   expectedPages: number[]
   negative: boolean
   hit: boolean | null
@@ -19,16 +25,28 @@ export interface EvalRow {
   precision: number | null
   reciprocalRank: number | null
   firstRelevantRank: number | null
-  retrievedPages: { page: number; score: number; denseScore?: number; bm25Score?: number; rerankScore?: number; rrfRank?: number }[]
+  retrievedPages: {
+    docId: string
+    page: number
+    score: number
+    denseScore?: number
+    bm25Score?: number
+    rerankScore?: number
+    rrfRank?: number
+  }[]
   top1Score: number
   /** 用于阈值判定的分数：hybrid/rerank 取 Top-1 的稠密余弦分，避免 RRF/重排 logit 尺度失真 */
   rejectionScore: number
+  /** 重排模式 Top-1 原始 logit，用于跨文档标定拒答阈值 */
+  top1Logit?: number
+  logitRejected?: boolean
   rejected?: boolean
 }
 
 export interface EvalSummary {
   topK: number
   threshold: number
+  logitThreshold?: number
   scoreScale: 'cosine' | 'bm25' | 'rrf' | 'rerank'
   total: number
   positive: number
@@ -38,6 +56,8 @@ export interface EvalSummary {
   precisionAtK: number
   mrrAtK: number
   negativeRejected: number
+  /** 按重排 logit 阈值拒答的负样本数（仅 rerank 模式） */
+  logitRejected?: number
 }
 
 export interface EvalReport {
@@ -54,7 +74,7 @@ export interface EvalReport {
 const round = (n: number) => Number(n.toFixed(4))
 
 /**
- * 最小召回评测集计算：
+ * 最小召回评测集计算（W4 Day2 起支持 docId + page 双键判定）：
  * - Hit@K：Top-K 中是否至少命中一个相关页
  * - Recall@K：相关页被 Top-K 覆盖的比例（按页，衡量"漏没漏"）
  * - Precision@K：Top-K 中相关页块的占比（按块，衡量"杂不杂"）
@@ -67,13 +87,19 @@ export function evaluateRetrieval(
   topK: number,
   threshold: number,
   scoreScale: 'cosine' | 'bm25' | 'rrf' | 'rerank' = 'cosine',
+  options: { logitThreshold?: number } = {},
 ): EvalReport {
   const rows: EvalRow[] = cases.map((c, i) => {
     const hits = results[i] ?? []
     const top1Score = hits[0]?.score ?? 0
     // 混合/重排模式下 RRF 与 logit 仅用于排序；拒答判定仍回到余弦同一把尺子
     const rejectionScore = scoreScale === 'bm25' ? top1Score : (hits[0]?.denseScore ?? top1Score)
+    const top1Logit = scoreScale === 'rerank' ? hits[0]?.rerankScore : undefined
+    const logitRejected = top1Logit === undefined || options.logitThreshold === undefined
+      ? undefined
+      : top1Logit < options.logitThreshold
     const retrievedPages = hits.map((h) => ({
+      docId: h.docId,
       page: h.page,
       score: round(h.score),
       denseScore: h.denseScore === undefined ? undefined : round(h.denseScore),
@@ -87,6 +113,7 @@ export function evaluateRetrieval(
         id: c.id,
         question: c.question,
         note: c.note ?? '',
+        expectedDocId: c.docId ?? null,
         expectedPages: [],
         negative: true,
         hit: null,
@@ -97,29 +124,35 @@ export function evaluateRetrieval(
         retrievedPages,
         top1Score: round(top1Score),
         rejectionScore: round(rejectionScore),
+        top1Logit: top1Logit === undefined ? undefined : round(top1Logit),
+        logitRejected,
         rejected: rejectionScore < threshold,
       }
     }
 
     const relevant = new Set(c.relevantPages)
-    const hitPages = new Set(hits.filter((h) => relevant.has(h.page)).map((h) => h.page))
-    const matched = c.relevantPages.filter((p) => hitPages.has(p)).length
-    const firstRank = hits.findIndex((h) => relevant.has(h.page)) + 1
+    const isRelevant = (h: SearchHit) =>
+      relevant.has(h.page) && (c.docId === undefined || h.docId === c.docId)
+    const matchedPages = new Set(hits.filter(isRelevant).map((h) => `${h.docId}#${h.page}`))
+    const firstRank = hits.findIndex(isRelevant) + 1
 
     return {
       id: c.id,
       question: c.question,
       note: c.note ?? '',
+      expectedDocId: c.docId ?? null,
       expectedPages: c.relevantPages,
       negative: false,
-      hit: matched > 0,
-      recall: round(matched / c.relevantPages.length),
-      precision: round(hits.filter((h) => relevant.has(h.page)).length / Math.max(1, hits.length)),
+      hit: matchedPages.size > 0,
+      recall: round(matchedPages.size / c.relevantPages.length),
+      precision: round(hits.filter(isRelevant).length / Math.max(1, hits.length)),
       reciprocalRank: firstRank ? round(1 / firstRank) : 0,
       firstRelevantRank: firstRank || null,
       retrievedPages,
       top1Score: round(top1Score),
       rejectionScore: round(rejectionScore),
+      top1Logit: top1Logit === undefined ? undefined : round(top1Logit),
+      logitRejected,
     }
   })
 
@@ -131,6 +164,7 @@ export function evaluateRetrieval(
     summary: {
       topK,
       threshold,
+      logitThreshold: options.logitThreshold,
       scoreScale,
       total: rows.length,
       positive: positive.length,
@@ -140,6 +174,9 @@ export function evaluateRetrieval(
       precisionAtK: round(avg(positive.map((r) => r.precision ?? 0))),
       mrrAtK: round(avg(positive.map((r) => r.reciprocalRank ?? 0))),
       negativeRejected: negative.filter((r) => r.rejected).length,
+      ...(options.logitThreshold !== undefined
+        ? { logitRejected: negative.filter((r) => r.logitRejected).length }
+        : {}),
     },
     rows,
   }

@@ -15,6 +15,8 @@ export interface BM25Options {
 
 export interface BM25Doc {
   id: string
+  docId: string
+  docName: string
   index: number
   page: number
   text: string
@@ -62,7 +64,17 @@ export function buildBM25Index(chunks: Chunk[], options: BM25Options = {}): BM25
     const terms = tokenize(c.text)
     const tf = new Map<string, number>()
     for (const t of terms) tf.set(t, (tf.get(t) ?? 0) + 1)
-    return { id: c.id, index: c.index, page: c.page, text: c.text, terms, tf, length: terms.length }
+    return {
+      id: c.id,
+      docId: c.docId,
+      docName: c.docName,
+      index: c.index,
+      page: c.page,
+      text: c.text,
+      terms,
+      tf,
+      length: terms.length,
+    }
   })
 
   const df = new Map<string, number>()
@@ -106,6 +118,8 @@ export function searchBM25(query: string, idx: BM25Index, topK: number): SearchH
     if (score > 0) {
       hits.push({
         chunkId: doc.id,
+        docId: doc.docId,
+        docName: doc.docName,
         index: doc.index,
         page: doc.page,
         text: doc.text,

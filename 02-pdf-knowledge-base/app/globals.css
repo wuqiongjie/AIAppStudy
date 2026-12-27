@@ -87,3 +87,16 @@ button.ghost:disabled { color: #8f959e; }
 /* W3 Day3：混合检索模式选择 */
 .search-row { flex-wrap: wrap; }
 .search-row .score { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+
+/* W4 Day2：多文档库与 docId 隔离 */
+.opts .docid-input { width: 200px; }
+.opts .check-label, .eval-controls .check-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #646a73; }
+.opts .check-label input { width: auto; height: auto; accent-color: #3370ff; }
+.doc-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.doc-item { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid #e5e6eb; border-radius: 8px; padding: 10px 14px; }
+.doc-item.selected { border-color: #3370ff; background: #f4f8ff; }
+.doc-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.doc-check input { width: auto; height: auto; accent-color: #3370ff; }
+.doc-name { font-weight: 600; }
+.doc-meta { font-size: 11px; color: #8f959e; margin-left: auto; }
+button.small { height: 28px; padding: 0 12px; font-size: 12px; }
