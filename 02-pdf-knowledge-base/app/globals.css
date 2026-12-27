@@ -100,3 +100,16 @@ button.ghost:disabled { color: #8f959e; }
 .doc-name { font-weight: 600; }
 .doc-meta { font-size: 11px; color: #8f959e; margin-left: auto; }
 button.small { height: 28px; padding: 0 12px; font-size: 12px; }
+
+/* W4 Day3：多轮会话控制条、改写轨迹与轮次历史 */
+.session-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 14px; border: 1px solid #e5e6eb; border-radius: 8px; background: #fafbfc; }
+.session-bar label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #646a73; }
+.session-bar input[type="text"] { width: 210px; height: 30px; padding: 0 8px; border: 1px solid #dcdfe6; border-radius: 6px; font-size: 12px; background: #fff; }
+.session-bar select { height: 30px; border: 1px solid #dcdfe6; border-radius: 6px; padding: 0 6px; font-size: 12px; background: #fff; }
+.rewrite-line { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; padding: 8px 10px; margin-bottom: 12px; border: 1px dashed #c9d7ff; background: #f5f8ff; border-radius: 6px; font-size: 12px; color: #1f2329; }
+.session-log { margin-top: 18px; }
+.session-turn { border: 1px solid #e5e6eb; border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: #fff; }
+.turn-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 12px; font-weight: 600; color: #1f2329; }
+.turn-head .meta { font-weight: 400; margin-left: auto; }
+.turn-rewrite { font-size: 11px; color: #3370ff; margin-top: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.turn-answer { font-size: 12px; color: #646a73; margin-top: 4px; line-height: 1.6; }

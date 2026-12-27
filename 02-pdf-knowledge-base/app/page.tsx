@@ -68,8 +68,34 @@ interface Citation extends Hit {
   number: number
 }
 
+interface RewriteInfo {
+  query: string
+  source: 'rule' | 'model' | 'none'
+  reason: string
+  usedHistory: number
+  fallbackReason?: string
+}
+
+interface SessionTurnView {
+  id: string
+  question: string
+  answer: string
+  rewrittenQuery?: string
+  rewriteMode: 'rule' | 'model' | 'none'
+  rewriteSource: 'rule' | 'model' | 'none'
+  rewriteReason: string
+  rejectedByLogit: boolean
+  createdAt: string
+  citations: { number: number; docId: string; docName: string; page: number; chunkId: string }[]
+}
+
 interface AskResult {
   question: string
+  retrievalQuery?: string
+  rewrite?: RewriteInfo
+  sessionId?: string | null
+  historyCount?: number
+  historyReset?: boolean
   mode: Mode
   docIds: string[]
   answer: string
@@ -197,7 +223,7 @@ export default function Home() {
   const [topK, setTopK] = useState(3)
   const [searchMode, setSearchMode] = useState<Mode>('rerank')
   const [rrfK, setRrfK] = useState(60)
-  const [rerankWindow, setRerankWindow] = useState(10)
+  const [rerankWindow, setRerankWindow] = useState(5)
   const [hits, setHits] = useState<Hit[] | null>(null)
   const [rerankMeta, setRerankMeta] = useState<RerankMeta | null>(null)
 
@@ -208,6 +234,10 @@ export default function Home() {
   const [logitThreshold, setLogitThreshold] = useState(0)
   const [askBusy, setAskBusy] = useState(false)
   const [askResult, setAskResult] = useState<AskResult | null>(null)
+  const [sessionId, setSessionId] = useState('')
+  const [rewriteMode, setRewriteMode] = useState<'rule' | 'model' | 'none'>('rule')
+  const [sessionTurns, setSessionTurns] = useState<SessionTurnView[]>([])
+  const [sessionNotice, setSessionNotice] = useState('')
 
   const [evalTopK, setEvalTopK] = useState(3)
   const [evalMode, setEvalMode] = useState<Mode>('rerank')
@@ -311,10 +341,39 @@ export default function Home() {
     }
   }
 
+  async function loadSession(id: string) {
+    if (!id.trim()) {
+      setSessionTurns([])
+      setSessionNotice('')
+      return
+    }
+    const res = await fetch(`/api/session?sessionId=${encodeURIComponent(id.trim())}`)
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? '读取会话失败')
+    setSessionTurns((data.session?.turns ?? []) as SessionTurnView[])
+  }
+
+  function newSession() {
+    const id = `sess-${Date.now().toString(36)}`
+    setSessionId(id)
+    setSessionTurns([])
+    setSessionNotice(`已开启新会话：${id}（规则改写零额外 token，追问会自动补全主语）`)
+  }
+
+  async function clearSession() {
+    if (!sessionId.trim()) return setSessionTurns([])
+    const res = await fetch(`/api/session?sessionId=${encodeURIComponent(sessionId.trim())}`, { method: 'DELETE' })
+    const data = await res.json()
+    if (!res.ok) return setError(data.error ?? '清空会话失败')
+    setSessionTurns([])
+    setSessionNotice(`已清空会话 ${sessionId.trim()}，文档索引库不受影响`)
+  }
+
   async function handleAsk() {
     if (!question.trim()) return setError('请输入问题')
     setAskBusy(true)
     setError('')
+    setSessionNotice('')
     setAskResult(null)
     try {
       const res = await fetch('/api/ask', {
@@ -326,12 +385,15 @@ export default function Home() {
           mode: askMode,
           rerankWindow,
           docIds: scopeDocIds,
+          ...(sessionId.trim() ? { sessionId: sessionId.trim(), rewriteMode } : {}),
           ...(useLogitGuard && askMode === 'rerank' ? { rerankThreshold: logitThreshold } : {}),
         }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? '问答失败')
       setAskResult(data as AskResult)
+      if (data.historyReset) setSessionNotice('检索范围已变化，上一会话历史已重置，避免跨库指代串台')
+      if (sessionId.trim()) await loadSession(sessionId)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -383,8 +445,8 @@ export default function Home() {
   return (
     <div className="wrap">
       <header>
-        <h1>项目② PDF 知识库问答 · W4 Day2</h1>
-        <p>多文档索引与 docId 隔离 → 范围过滤召回 → 交叉编码器精排 → 跨文档带引用问答 → logit 拒答标定与窗口探针</p>
+        <h1>项目② PDF 知识库问答 · W4 Day3</h1>
+        <p>多文档索引与 docId 隔离 → 范围过滤召回 → 交叉编码器精排 → 多轮指代消解与问题改写 → 带引用问答 → logit 拒答与窗口探针</p>
       </header>
 
       <section className="panel">
@@ -497,9 +559,34 @@ export default function Home() {
 
           <section className="panel">
             <div className="panel-head">
-              <h2>5. 跨文档带引用问答</h2>
-              <span className="stage-tag">docId 隔离 → 召回 → DeepSeek</span>
+              <h2>5. 多轮会话 · 指代消解与带引用问答</h2>
+              <span className="stage-tag">会话历史 → 问题改写 → docId 隔离召回 → DeepSeek</span>
             </div>
+            <div className="session-bar">
+              <label>会话 ID
+                <input
+                  type="text"
+                  placeholder="留空为单轮；输入或新建以开启多轮"
+                  value={sessionId}
+                  onChange={(e) => {
+                    setSessionId(e.target.value)
+                    loadSession(e.target.value).catch(() => {})
+                  }}
+                />
+              </label>
+              <button className="ghost small" onClick={newSession}>新建会话</button>
+              <button className="ghost small" onClick={clearSession} disabled={!sessionId.trim()}>清空会话</button>
+              <label>改写路线
+                <select value={rewriteMode} onChange={(e) => setRewriteMode(e.target.value as 'rule' | 'model' | 'none')}>
+                  <option value="rule">规则改写（零 token）</option>
+                  <option value="model">模型改写（LLM）</option>
+                  <option value="none">关闭改写</option>
+                </select>
+              </label>
+              <span className="badge">历史 {sessionTurns.length} 轮</span>
+              <span className="hint" style={{ marginTop: 0 }}>追问「它 / 上述 / 那…」会先补全为独立检索问题；历史答案不参与本轮 [n] 编号分配</span>
+            </div>
+            {sessionNotice && <div className="status">{sessionNotice}</div>}
             <div className="search-row">
               <input
                 type="text"
@@ -530,6 +617,14 @@ export default function Home() {
                     合计 {askResult.timings.totalMs} ms · tokens {askResult.usage.totalTokens}
                   </span>
                 </div>
+                {askResult.rewrite && (
+                  <div className="rewrite-line">
+                    <span className="badge">改写：{askResult.rewrite.source}</span>
+                    <span>检索问题：{askResult.retrievalQuery ?? askResult.question}</span>
+                    <span className="meta">{askResult.rewrite.reason} · 引用历史 {askResult.historyCount ?? 0} 轮</span>
+                    {askResult.rewrite.fallbackReason && <span className="meta">回退原因：{askResult.rewrite.fallbackReason}</span>}
+                  </div>
+                )}
                 <div className="answer-text">{askResult.answer}</div>
                 <div className="cite-title">引用来源（{askResult.citations.length} 处）</div>
                 {askResult.citations.length === 0 ? (
@@ -545,6 +640,22 @@ export default function Home() {
                     </div>
                   ))
                 )}
+              </div>
+            )}
+            {sessionTurns.length > 0 && (
+              <div className="session-log">
+                <div className="cite-title">会话轨迹（{sessionTurns.length} 轮 · 最多保留 8 轮）</div>
+                {sessionTurns.map((t, i) => (
+                  <div className="session-turn" key={t.id}>
+                    <div className="turn-head">
+                      <span className="badge">#{i + 1}</span>
+                      <span>用户：{t.question}</span>
+                      <span className="meta">改写 {t.rewriteSource} · 历史 {i} 轮{t.rejectedByLogit ? ' · logit 拦截' : ''}</span>
+                    </div>
+                    <div className="turn-rewrite">检索：{t.rewrittenQuery ?? t.question}（{t.rewriteReason}）</div>
+                    <div className="turn-answer">{t.answer.slice(0, 220)}{t.answer.length > 220 ? '…' : ''}</div>
+                  </div>
+                ))}
               </div>
             )}
           </section>

@@ -8,6 +8,8 @@ next-env.d.ts
 # 运行时产物：索引与本地模型缓存不进仓库
 data/index.json
 data/index.json.tmp
+data/sessions.json
+data/sessions.json.tmp
 data/models/
 # 验证临时文件
 data/ui-check.png

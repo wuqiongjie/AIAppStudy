@@ -10,8 +10,8 @@ export type RetrievalMode = 'dense' | 'bm25' | 'hybrid' | 'rerank'
 /** RRF 秩常数：Cormack 等提出、Elasticsearch 采用的经验默认值 */
 export const DEFAULT_RRF_K = 60
 
-/** 进入交叉编码器精排的候选窗口，默认 max(topK, 10) */
-export const DEFAULT_RERANK_WINDOW = 10
+/** 进入交叉编码器精排的候选窗口：W4 Day2 窗口探针显示 5 相对 10 减少 47.8% 精排量且不损 MRR/拒答 */
+export const DEFAULT_RERANK_WINDOW = 5
 
 export interface RetrievalOptions {
   mode?: RetrievalMode

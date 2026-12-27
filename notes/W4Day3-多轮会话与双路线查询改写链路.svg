@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 770" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="680" height="770" fill="#ffffff"/>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2329">W4 Day3：多轮会话、指代消解与双路线查询改写</text>
+  <text x="340" y="52" text-anchor="middle" font-size="12" fill="#8f959e">检索只看当前输入，追问必须先补成独立问题；历史只管语义连贯，引用编号只归本轮</text>
+
+  <rect x="40" y="68" width="600" height="62" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="58" y="90" font-size="12" font-weight="600" fill="#2455c7">① 会话入口：sessionId + rewriteMode（rule / model / none）+ docIds</text>
+  <text x="58" y="110" font-size="11" fill="#1f2329">「那它至少观察多久？」——缺少主语，直接送向量与 BM25 会漂移，必须依赖会话历史</text>
+
+  <line x1="340" y1="130" x2="340" y2="158" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="162" width="600" height="68" rx="10" fill="#fff7e8" stroke="#e8703a" stroke-width="0.8"/>
+  <text x="58" y="184" font-size="12" font-weight="600" fill="#a34816">② 范围一致性守卫：scopeKey(session.docIds) vs scopeKey(请求 docIds)</text>
+  <text x="58" y="204" font-size="11" fill="#1f2329">不一致或 resetHistory=true → 清空历史，防止把上一文档库的指代带进新库</text>
+  <text x="58" y="221" font-size="10" fill="#646a73">data/sessions.json 原子落盘：单会话最多 8 轮、全局最多 50 个会话；拒答轮次同样入历史</text>
+
+  <line x1="180" y1="230" x2="180" y2="258" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="500" y1="230" x2="500" y2="258" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="262" width="290" height="104" rx="10" fill="#e8f5f0" stroke="#00a870" stroke-width="0.8"/>
+  <text x="58" y="284" font-size="12" font-weight="600" fill="#007a54">③A 规则改写（默认 · 零 token）</text>
+  <text x="58" y="304" font-size="11" fill="#1f2329">检测指代词 / 省略续问 → 替换 topicAnchor</text>
+  <text x="58" y="323" font-size="10" fill="#646a73">「那它…」→「灰度放量至少观察多久？」</text>
+  <text x="58" y="341" font-size="10" fill="#646a73">锚点按轮固化，不复用累积改写串</text>
+  <text x="58" y="357" font-size="10" fill="#646a73">语义自足问题原样放行，不误改写</text>
+
+  <rect x="350" y="262" width="290" height="104" rx="10" fill="#eef0ff" stroke="#5856d6" stroke-width="0.8"/>
+  <text x="368" y="284" font-size="12" font-weight="600" fill="#3b39a8">③B 模型改写（可选 · LLM）</text>
+  <text x="368" y="304" font-size="11" fill="#1f2329">历史 + 当前问题 → 独立检索问题</text>
+  <text x="368" y="323" font-size="10" fill="#646a73">「后者切换后需要重新入库吗？」</text>
+  <text x="368" y="341" font-size="10" fill="#646a73">→「从本地切换到云端 Embedding 后…」</text>
+  <text x="368" y="357" font-size="10" fill="#646a73">失败自动回退 ③A，附带 fallbackReason</text>
+
+  <line x1="180" y1="366" x2="310" y2="396" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="500" y1="366" x2="370" y2="396" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="400" width="600" height="78" rx="10" fill="#f7f8fa" stroke="#dcdfe6" stroke-width="0.8"/>
+  <text x="58" y="422" font-size="12" font-weight="600" fill="#1f2329">④ 用改写后的独立问题执行检索（与单轮完全同链路）</text>
+  <text x="58" y="442" font-size="11" fill="#1f2329">docIds 范围过滤 → 12 块向量 + BM25 → RRF(k=60) → 重排窗口默认 5（精排量 -47.8%）</text>
+  <text x="58" y="461" font-size="10" fill="#646a73">可选 logit 拒答门禁：Top-1 logit &lt; 阈值时零 token 拦截，且拦截轮次仍写入会话历史</text>
+
+  <line x1="340" y1="478" x2="340" y2="506" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="510" width="600" height="86" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="58" y="532" font-size="12" font-weight="600" fill="#2455c7">⑤ 带引用生成：历史入对话消息，引用编号严格绑定本轮 hits</text>
+  <text x="58" y="552" font-size="11" fill="#1f2329">messages = SYSTEM_PROMPT + 最近 4 轮 Q/A + 防编号漂移约束 + 本轮【参考资料】与【问题】</text>
+  <text x="58" y="571" font-size="10" fill="#646a73">回答只使用原问题措辞检索定位，[n] 从本轮 hits 解析；历史答案中的 [n] 绝不参与编号分配</text>
+  <text x="58" y="587" font-size="10" fill="#646a73">参考：3 轮问答 190 对精排 / 32.6s，Hit@3 / Recall@3 / MRR@3 均 1.000，logit 拒答 6/6</text>
+
+  <line x1="340" y1="596" x2="340" y2="624" stroke="#8f959e" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="40" y="628" width="600" height="68" rx="10" fill="#e8f5f0" stroke="#00a870" stroke-width="0.8"/>
+  <text x="58" y="650" font-size="12" font-weight="600" fill="#007a54">⑥ 验收闭环：46 项 API 断言 + 22 项本机 Chrome 交互断言全绿</text>
+  <text x="58" y="670" font-size="11" fill="#1f2329">增量一致性：删除 → BM25 词表 1334→799；重入库 + upsert → 词表与全部指标恢复基线</text>
+  <text x="58" y="687" font-size="10" fill="#646a73">规则改写零额外 token，但复合指代「后者」需模型改写；小语料下错误改写也可能蒙对页码</text>
+
+  <rect x="40" y="716" width="600" height="34" rx="8" fill="#fafbfc" stroke="#e5e6eb" stroke-width="0.8"/>
+  <text x="340" y="738" text-anchor="middle" font-size="11" fill="#646a73">核心分层：查询改写解决「找对资料」，Grounding 约束解决「不编造」，二者不可互相替代</text>
+</svg>

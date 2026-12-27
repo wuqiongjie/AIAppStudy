@@ -1,5 +1,5 @@
 /**
- * W4 Day2 本机 Google Chrome 真实交互验收（CDP over WebSocket，Node 22+）。
+ * W4 Day3 本机 Google Chrome 真实交互验收（CDP over WebSocket，Node 22+）。
  * 运行前提：npm run dev（http://localhost:3200）。
  * 注意：Next 16 dev 默认拦截来自 127.0.0.1 的开发资源请求，须访问 localhost。
  */
@@ -10,7 +10,7 @@ import path from 'node:path'
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const PORT = 9333
 const URL = 'http://localhost:3200'
-const PROFILE = path.join(os.tmpdir(), `wb-chrome-w4d2-${Date.now()}`)
+const PROFILE = path.join(os.tmpdir(), `wb-chrome-w4d3-${Date.now()}`)
 
 let passed = 0
 let failed = 0
@@ -84,7 +84,7 @@ async function main() {
 
   console.log('[1] 页面加载与多文档库渲染')
   await waitFor(() => cdp.eval(`document.querySelectorAll('.doc-item').length === 2`), 30000, '文档库 2 条')
-  assert(await cdp.eval(`document.querySelector('h1').textContent.includes('W4 Day2')`), '页面标题渲染正常')
+  assert(await cdp.eval(`document.querySelector('h1').textContent.includes('W4 Day3')`), '页面标题渲染正常')
   assert(await cdp.eval(`document.querySelectorAll('.doc-item').length === 2`), '文档库显示 2 份文档')
   assert(await cdp.eval(`[...document.querySelectorAll('.badge')].some(e => e.textContent === 'sample-rag-handbook')`), '显示迁移后的 rag-handbook docId')
   assert(await cdp.eval(`[...document.querySelectorAll('.badge')].some(e => e.textContent === 'sample-deploy-runbook')`), '显示新增的 deploy-runbook docId')
@@ -124,6 +124,42 @@ async function main() {
   const answer = await cdp.eval(`document.querySelector('.answer-text').textContent`)
   const tag = await cdp.eval(`document.querySelector('.answer-head .stage-tag').textContent`)
   assert(answer.includes('资料中未提及') && tag.includes('logit 拦截'), 'Q37 陷阱题经 logit 门槛直接拦截', `${tag} / ${answer.slice(0, 60)}`)
+
+  console.log('[4b] 多轮会话、指代消解与改写轨迹交互')
+  const typeQuestion = (text) => cdp.eval(`(() => {
+    const input = document.querySelectorAll('.search-row input[type="text"]')[1];
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, ${JSON.stringify(text)});
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`)
+  const clickAsk = () => cdp.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '提问').click()`)
+  // 关闭 logit 门槛避免干扰多轮追问；再开启新会话
+  await cdp.eval(`document.querySelectorAll('.check-label input')[0].click()`)
+  await cdp.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '新建会话').click()`)
+  assert(await cdp.eval(`document.querySelector('.session-bar input[type="text"]').value.startsWith('sess-')`),
+    '「新建会话」自动生成 sessionId')
+  assert(await cdp.eval(`[...document.querySelectorAll('.session-bar .badge')].some(b => b.textContent.includes('历史 0 轮'))`),
+    '会话轮次徽标初始为 0 轮')
+
+  await typeQuestion('灰度放量按哪三个比例递进，每一档至少观察多久？')
+  await clickAsk()
+  await waitFor(() => cdp.eval(`document.querySelectorAll('.session-turn').length === 1`), 30000, '首轮会话轨迹')
+  assert(await cdp.eval(`document.querySelector('.rewrite-line').textContent.includes('改写：none')`),
+    '首轮显示无需改写')
+
+  await typeQuestion('那它至少观察多久？')
+  await clickAsk()
+  await waitFor(() => cdp.eval(`document.querySelectorAll('.session-turn').length === 2`), 30000, '次轮会话轨迹')
+  assert(await cdp.eval(`document.querySelector('.rewrite-line').textContent.includes('改写：rule')`),
+    '追问走规则改写路线（零额外 token）')
+  assert(await cdp.eval(`document.querySelectorAll('.session-turn')[1].querySelector('.turn-rewrite').textContent.includes('灰度放量至少观察多久？')`),
+    '页面改写轨迹显示指代消解结果')
+  assert(await cdp.eval(`[...document.querySelectorAll('.session-bar .badge')].some(b => b.textContent.includes('历史 2 轮'))`),
+    '会话轮次徽标累积为 2 轮')
+
+  await cdp.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '清空会话').click()`)
+  await waitFor(() => cdp.eval(`document.querySelectorAll('.session-turn').length === 0`), 8000, '会话轨迹清空')
+  assert(await cdp.eval(`document.body.textContent.includes('已清空会话')`), '清空会话提示渲染且不影响文档索引库')
 
   console.log('[5] 跨文档评测与窗口探针交互')
   await cdp.eval(`(() => {
