@@ -165,8 +165,71 @@ interface ProbeRow {
   window: number
   rerankMs: number
   scoredCount: number
+  hitAtK: number
+  mrrAtK: number
   top1HitRate: number
+  positiveFalseReject: number
   negativeRejected: number
+  negativeTotal: number
+}
+
+interface ThresholdSweepPoint {
+  threshold: number
+  falseRejectPositive: number
+  rejectedNegative: number
+  missedNegative: number
+  balancedAccuracy: number
+}
+
+interface LogitCalibration {
+  minPositive: number
+  maxNegative: number
+  margin: number
+  suggestedThreshold: number
+  suggestedBalancedAccuracy: number
+  zeroFalseRejectThreshold: number
+  zeroFalseRejectRejectedNegatives: number
+  sweep: ThresholdSweepPoint[]
+}
+
+interface MultiTurnSummaryRow {
+  rewriteMode: 'none' | 'rule' | 'model'
+  scenarios: number
+  totalTurns: number
+  followupTurns: number
+  triggerAccuracyAll: number
+  followupTriggerAccuracy: number
+  followupSemanticAccuracy: number
+  verbatimUnchangedRate: number
+  positiveHitRate: number
+  followupHitRate: number
+  negativeTurns: number
+  negativeRefusalConsistency: number
+  positiveFalseRejects: number
+  semanticFailButHitCount: number
+  fallbackCount: number
+  avgTurnMs: number
+  rows: {
+    scenarioId: string
+    turnIndex: number
+    question: string
+    retrievalQuery: string
+    rewriteSource: string
+    isFollowup: boolean
+    semanticOk: boolean
+    retrievalHit: boolean | null
+    top1Logit: number | null
+    logitRejected: boolean | null
+    expectedNegative: boolean
+    totalMs: number
+  }[]
+}
+
+interface MultiTurnReport {
+  scenarioCount: number
+  turnCount: number
+  rerankThreshold: number
+  modes: MultiTurnSummaryRow[]
 }
 
 interface EvalReport {
@@ -231,7 +294,7 @@ export default function Home() {
   const [askTopK, setAskTopK] = useState(3)
   const [askMode, setAskMode] = useState<Mode>('rerank')
   const [useLogitGuard, setUseLogitGuard] = useState(false)
-  const [logitThreshold, setLogitThreshold] = useState(0)
+  const [logitThreshold, setLogitThreshold] = useState(0.5)
   const [askBusy, setAskBusy] = useState(false)
   const [askResult, setAskResult] = useState<AskResult | null>(null)
   const [sessionId, setSessionId] = useState('')
@@ -246,10 +309,22 @@ export default function Home() {
   const [compare, setCompare] = useState(true)
   const [checkRefusal, setCheckRefusal] = useState(true)
   const [windowProbe, setWindowProbe] = useState(true)
+  const [fullWindowProbe, setFullWindowProbe] = useState(false)
   const [evalBusy, setEvalBusy] = useState(false)
   const [evalReport, setEvalReport] = useState<EvalReport | null>(null)
   const [comparison, setComparison] = useState<ComparisonRow[] | null>(null)
   const [probeRows, setProbeRows] = useState<ProbeRow[] | null>(null)
+  const [fullWindowRows, setFullWindowRows] = useState<ProbeRow[] | null>(null)
+  const [logitCalibration, setLogitCalibration] = useState<LogitCalibration | null>(null)
+  const [poolInfo, setPoolInfo] = useState<{ poolSize: number; bm25Vocabulary: number } | null>(null)
+
+  const [mtBusy, setMtBusy] = useState(false)
+  const [mtReport, setMtReport] = useState<MultiTurnReport | null>(null)
+  const [mtOnlyFails, setMtOnlyFails] = useState(true)
+
+  const [toolQuery, setToolQuery] = useState('MySQL 慢查询 long_query_time 建议设多少秒？')
+  const [toolBusy, setToolBusy] = useState(false)
+  const [toolResult, setToolResult] = useState<Record<string, unknown> | null>(null)
 
   async function refreshLibrary() {
     const res = await fetch('/api/index')
@@ -416,6 +491,7 @@ export default function Home() {
           checkRefusal,
           compare,
           windowProbe,
+          fullWindowProbe,
           rrfK,
           rerankWindow,
           docIds: scopeDocIds,
@@ -427,10 +503,57 @@ export default function Home() {
       setEvalReport(data.report as EvalReport)
       setComparison((data.comparison as ComparisonRow[] | undefined) ?? null)
       setProbeRows((data.windowProbe as ProbeRow[] | undefined) ?? null)
+      setFullWindowRows((data.fullWindowProbe as ProbeRow[] | undefined) ?? null)
+      setLogitCalibration((data.logitCalibration as LogitCalibration | null) ?? null)
+      setPoolInfo({ poolSize: data.poolSize ?? 0, bm25Vocabulary: data.bm25Vocabulary ?? 0 })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setEvalBusy(false)
+    }
+  }
+
+  async function handleMultiTurnEval(rewriteModes: ('none' | 'rule' | 'model')[]) {
+    setMtBusy(true)
+    setError('')
+    try {
+      const res = await fetch('/api/eval/multiturn', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rewriteModes, topK: 3, mode: 'rerank', rerankThreshold: logitThreshold }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? '多轮评测失败')
+      setMtReport(data as MultiTurnReport)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setMtBusy(false)
+    }
+  }
+
+  async function handleToolInvoke() {
+    setToolBusy(true)
+    setError('')
+    try {
+      const res = await fetch('/api/tools/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: toolQuery,
+          topK: 3,
+          mode: 'rerank',
+          rerankThreshold: useLogitGuard ? logitThreshold : undefined,
+          docIds: scopeDocIds,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok && res.status !== 400) throw new Error(data.error ?? '工具调用失败')
+      setToolResult(data as Record<string, unknown>)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setToolBusy(false)
     }
   }
 
@@ -445,8 +568,8 @@ export default function Home() {
   return (
     <div className="wrap">
       <header>
-        <h1>项目② PDF 知识库问答 · W4 Day3</h1>
-        <p>多文档索引与 docId 隔离 → 范围过滤召回 → 交叉编码器精排 → 多轮指代消解与问题改写 → 带引用问答 → logit 拒答与窗口探针</p>
+        <h1>项目② PDF 知识库问答 · W4 Day4</h1>
+        <p>三文档 docId 隔离（32 块）→ 交叉编码器精排与 logit 阈值标定 → 多轮双路线改写与评测集 → W5 Agent 检索工具接口</p>
       </header>
 
       <section className="panel">
@@ -662,8 +785,8 @@ export default function Home() {
 
           <section className="panel">
             <div className="panel-head">
-              <h2>6. 跨文档召回评测集</h2>
-              <span className="stage-tag">Hit@K · Recall@K · MRR@K</span>
+              <h2>6. 跨文档召回评测集与阈值标定</h2>
+              <span className="stage-tag">63 条（51 正 + 12 负）· 3 文档</span>
             </div>
             <div className="eval-controls">
               <label>检索模式 <ModeSelect value={evalMode} onChange={(m) => { setEvalMode(m); setEvalThreshold(m === 'bm25' ? bm25Threshold : 0.55) }} /></label>
@@ -686,15 +809,19 @@ export default function Home() {
               </label>
               <label className="check-label"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> 四模式对照</label>
               <label className="check-label"><input type="checkbox" checked={checkRefusal} onChange={(e) => setCheckRefusal(e.target.checked)} /> 抽检模型拒答</label>
-              <label className="check-label"><input type="checkbox" checked={windowProbe} onChange={(e) => setWindowProbe(e.target.checked)} /> 窗口 5/10/20 探针</label>
+              <label className="check-label"><input type="checkbox" checked={windowProbe} onChange={(e) => setWindowProbe(e.target.checked)} /> 窗口 3/5/10/20 探针</label>
+              <label className="check-label"><input type="checkbox" checked={fullWindowProbe} onChange={(e) => setFullWindowProbe(e.target.checked)} /> 全量窗口对照（较慢）</label>
               <button onClick={handleEval} disabled={evalBusy}>{evalBusy ? '评测中…' : '运行评测'}</button>
-              <span className="hint">32 正 + 6 负；相关性按「docId + 页码」双键判定，拒答同时给出余弦阈值与 logit 阈值两套结果</span>
+              <span className="hint">
+                51 正 + 12 负（含跨文档拼接陷阱）；相关性按「docId + 页码」双键判定
+                {poolInfo ? ` · 候选池 ${poolInfo.poolSize} 块 · BM25 词表 ${poolInfo.bm25Vocabulary}` : ''}
+              </span>
             </div>
             {evalReport && (
               <>
                 {comparison && (
                   <div className="table-wrap">
-                    <table className="eval-table">
+                    <table className="eval-table comparison-table">
                       <thead>
                         <tr><th>检索模式</th><th>Hit@{evalTopK}</th><th>Recall@{evalTopK}</th><th>Precision@{evalTopK}</th><th>MRR@{evalTopK}</th><th>Top-1 命中率</th><th>余弦拒答</th><th>logit 拒答</th><th>Q02 首个相关</th><th>重排耗时</th></tr>
                       </thead>
@@ -719,16 +846,46 @@ export default function Home() {
                       <div className="hint">
                         跨文档 logit 可分性：正样本 Top-1 最小 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.minPositive.toFixed(4)} ·
                         负样本 Top-1 最大 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.maxNegative.toFixed(4)} ·
-                        建议阈值 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.suggestedThreshold.toFixed(4)}
+                        旧版中点建议 {comparison.find((r) => r.logitSeparation)?.logitSeparation?.suggestedThreshold.toFixed(4)}
                       </div>
                     )}
                   </div>
                 )}
+                {logitCalibration && (
+                  <div className="refusal-box calibration-box">
+                    <div className="cite-title">logit 拒答阈值标定（平衡准确率扫描 + 零误拒约束）</div>
+                    <div className="hint" style={{ marginTop: 4 }}>
+                      正样本 Top-1 最低 {logitCalibration.minPositive.toFixed(4)} · 负样本 Top-1 最高 {logitCalibration.maxNegative.toFixed(4)}（间隔 {logitCalibration.margin.toFixed(4)}）·
+                      平衡准确率最优阈值 <b>{logitCalibration.suggestedThreshold}</b>（{logitCalibration.suggestedBalancedAccuracy.toFixed(4)}）·
+                      零误拒边界阈值 <b>{logitCalibration.zeroFalseRejectThreshold}</b>（拒答 {logitCalibration.zeroFalseRejectRejectedNegatives}/{evalReport.summary.negative}）
+                      <button className="ghost small" style={{ marginLeft: 10 }} onClick={() => setLogitThreshold(logitCalibration.zeroFalseRejectThreshold)}>采用零误拒边界阈值</button>
+                    </div>
+                    <div className="table-wrap">
+                      <table className="eval-table logit-sweep-table">
+                        <thead>
+                          <tr><th>logit 阈值</th><th>正样本误拒</th><th>负样本拒答</th><th>负样本漏拒</th><th>平衡准确率</th></tr>
+                        </thead>
+                        <tbody>
+                          {logitCalibration.sweep.map((s) => (
+                            <tr key={s.threshold} className={Math.abs(s.threshold - logitThreshold) < 1e-6 ? 'active-row' : ''}>
+                              <td>{s.threshold}</td>
+                              <td>{s.falseRejectPositive} / {evalReport.summary.positive}</td>
+                              <td>{s.rejectedNegative} / {evalReport.summary.negative}</td>
+                              <td>{s.missedNegative}</td>
+                              <td>{s.balancedAccuracy.toFixed(4)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
                 {probeRows && (
                   <div className="table-wrap">
-                    <table className="eval-table">
+                    <div className="cite-title">代表题窗口探针（跨 3 文档 12 题：8 正 + 4 负）</div>
+                    <table className="eval-table window-probe-table">
                       <thead>
-                        <tr><th>重排候选窗口</th><th>精排对数</th><th>精排耗时</th><th>代表题 Top-1 命中率</th><th>负样本 logit 拒答</th></tr>
+                        <tr><th>重排候选窗口</th><th>精排对数</th><th>精排耗时</th><th>Hit@{evalTopK}</th><th>MRR@{evalTopK}</th><th>Top-1 命中率</th><th>正样本误拒</th><th>负样本拒答</th></tr>
                       </thead>
                       <tbody>
                         {probeRows.map((p) => (
@@ -736,8 +893,35 @@ export default function Home() {
                             <td>{p.window}</td>
                             <td>{p.scoredCount}</td>
                             <td>{p.rerankMs} ms</td>
+                            <td>{p.hitAtK.toFixed(4)}</td>
+                            <td>{p.mrrAtK.toFixed(4)}</td>
                             <td>{p.top1HitRate.toFixed(4)}</td>
-                            <td>{p.negativeRejected} / 3</td>
+                            <td>{p.positiveFalseReject}</td>
+                            <td>{p.negativeRejected} / {p.negativeTotal ?? 4}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {fullWindowRows && (
+                  <div className="table-wrap">
+                    <div className="cite-title">全量窗口对照（63 条全跑）</div>
+                    <table className="eval-table full-window-table">
+                      <thead>
+                        <tr><th>重排候选窗口</th><th>精排对数</th><th>精排耗时</th><th>Hit@{evalTopK}</th><th>MRR@{evalTopK}</th><th>Top-1 命中率</th><th>正样本误拒</th><th>负样本拒答</th></tr>
+                      </thead>
+                      <tbody>
+                        {fullWindowRows.map((p) => (
+                          <tr key={p.window} className={p.window === rerankWindow ? 'active-row' : ''}>
+                            <td>{p.window}</td>
+                            <td>{p.scoredCount}</td>
+                            <td>{p.rerankMs} ms</td>
+                            <td>{p.hitAtK.toFixed(4)}</td>
+                            <td>{p.mrrAtK.toFixed(4)}</td>
+                            <td>{p.top1HitRate.toFixed(4)}</td>
+                            <td>{p.positiveFalseReject}</td>
+                            <td>{p.negativeRejected} / {p.negativeTotal ?? 12}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -753,7 +937,7 @@ export default function Home() {
                   <div className="stat"><div className="k">logit 拒答</div><div className="v">{evalReport.summary.logitRejected ?? '—'} / {evalReport.summary.negative}</div><div className="sub">Top-1 logit &lt; {logitThreshold}</div></div>
                 </div>
                 <div className="table-wrap">
-                  <table className="eval-table">
+                  <table className="eval-table eval-detail-table">
                     <thead>
                       <tr><th>ID</th><th>问题</th><th>期望归属 / 页</th><th>召回文档与页码（分数）</th><th>Hit</th><th>Recall</th><th>RR</th></tr>
                     </thead>
@@ -788,6 +972,92 @@ export default function Home() {
                   </div>
                 )}
               </>
+            )}
+          </section>
+
+          <section className="panel mt-panel">
+            <div className="panel-head">
+              <h2>7. 多轮会话评测集（改写语义 × 检索命中 × 拒答一致性）</h2>
+              <span className="stage-tag">12 组场景 / 36 轮 · 规则 vs 模型</span>
+            </div>
+            <div className="eval-controls">
+              <button onClick={() => handleMultiTurnEval(['none', 'rule', 'model'])} disabled={mtBusy}>
+                {mtBusy ? '多轮评测运行中（模型路线约 2 分钟）…' : '运行多轮评测（不改写 / 规则 / 模型）'}
+              </button>
+              <button className="ghost" onClick={() => handleMultiTurnEval(['rule', 'model'])} disabled={mtBusy}>仅跑规则 + 模型</button>
+              <label className="check-label"><input type="checkbox" checked={mtOnlyFails} onChange={(e) => setMtOnlyFails(e.target.checked)} /> 明细只显示改写未通过轮</label>
+              <span className="hint">当前 logit 拒答门槛 {logitThreshold}；检索侧评测不调用答案生成 LLM，模型改写可见的上文取自本轮 Top-1 真实命中文本摘要</span>
+            </div>
+            {mtReport && (
+              <>
+                <div className="table-wrap">
+                  <table className="eval-table mt-summary-table">
+                    <thead>
+                      <tr><th>改写路线</th><th>字面触发率(追问)</th><th>追问语义准确率</th><th>字面未改动率</th><th>正样本检索命中率</th><th>追问检索命中率</th><th>拒答一致性</th><th>正样本误拒</th><th>错改但蒙对页</th><th>平均轮耗时</th></tr>
+                    </thead>
+                    <tbody>
+                      {mtReport.modes.map((m) => (
+                        <tr key={m.rewriteMode}>
+                          <td>{{ none: '关闭改写', rule: '规则改写', model: '模型改写' }[m.rewriteMode]}</td>
+                          <td>{(m.followupTriggerAccuracy * 100).toFixed(1)}%</td>
+                          <td>{(m.followupSemanticAccuracy * 100).toFixed(1)}%</td>
+                          <td>{(m.verbatimUnchangedRate * 100).toFixed(1)}%</td>
+                          <td>{(m.positiveHitRate * 100).toFixed(1)}%</td>
+                          <td>{(m.followupHitRate * 100).toFixed(1)}%</td>
+                          <td>{(m.negativeRefusalConsistency * 100).toFixed(1)}%</td>
+                          <td>{m.positiveFalseRejects}</td>
+                          <td>{m.semanticFailButHitCount}</td>
+                          <td>{m.avgTurnMs} ms</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="table-wrap">
+                  <table className="eval-table mt-detail-table">
+                    <thead>
+                      <tr><th>场景 / 轮</th><th>路线</th><th>用户问题</th><th>实际检索问题</th><th>语义判定</th><th>Top-1 logit</th><th>检索命中 / 拒答</th></tr>
+                    </thead>
+                    <tbody>
+                      {mtReport.modes.flatMap((m) =>
+                        m.rows
+                          .filter((r) => !mtOnlyFails || (r.semanticOk === false && r.isFollowup) || (r.expectedNegative && r.logitRejected === false))
+                          .map((r) => (
+                            <tr key={`${m.rewriteMode}-${r.scenarioId}-${r.turnIndex}`} className={r.semanticOk ? '' : 'negative-row'}>
+                              <td>{r.scenarioId} T{r.turnIndex}</td>
+                              <td>{m.rewriteMode}</td>
+                              <td>{r.question}</td>
+                              <td>{r.retrievalQuery}</td>
+                              <td>{r.semanticOk ? '✓' : '✗'}</td>
+                              <td>{r.top1Logit === null ? '—' : r.top1Logit.toFixed(3)}</td>
+                              <td>{r.expectedNegative ? (r.logitRejected ? '已拒答 ✓' : '漏拒 ✗') : r.retrievalHit === null ? '—' : r.retrievalHit ? '命中 ✓' : '未命中 ✗'}</td>
+                            </tr>
+                          )),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </section>
+
+          <section className="panel tool-panel">
+            <div className="panel-head">
+              <h2>8. W5 Agent 检索工具接口自检（search_knowledge_base）</h2>
+              <span className="stage-tag">OpenAI Function Calling 契约 · 只检索不生成</span>
+            </div>
+            <div className="search-row">
+              <input
+                type="text"
+                placeholder="输入模拟 Agent 工具调用 query"
+                value={toolQuery}
+                onChange={(e) => setToolQuery(e.target.value)}
+              />
+              <button onClick={handleToolInvoke} disabled={toolBusy}>{toolBusy ? '调用中…' : '试调工具接口'}</button>
+            </div>
+            <div className="hint">接口返回结构化证据（ref = docId#P页码）与 rejected 门禁标记；W5 ReAct 循环可直接把返回 JSON 作为 role=&quot;tool&quot; 消息回填给模型。</div>
+            {toolResult && (
+              <pre className="tool-json">{JSON.stringify(toolResult, null, 2)}</pre>
             )}
           </section>
         </>

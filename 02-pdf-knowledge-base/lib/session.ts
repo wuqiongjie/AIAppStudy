@@ -28,7 +28,12 @@ export interface HistoryTurn {
   rewrittenQuery?: string
   /** 稳定主题锚点，避免连续追问时把已拼接的改写串反复当锚点 */
   topicAnchor?: string
+  /** 本轮是否被 logit 门禁拒答（供锚点选择跳过拒答轮） */
+  rejectedByLogit?: boolean
 }
+
+/** 主题锚点最大字符长度，所有持久化与提取入口统一使用该常量 */
+export const MAX_ANCHOR_CHARS = 24
 
 export interface TurnCitation {
   number: number
@@ -111,7 +116,8 @@ export function parseHistory(value: unknown): HistoryTurn[] {
       question: item.question.trim().slice(0, MAX_TURN_CHARS),
       answer: item.answer.trim().slice(0, MAX_TURN_CHARS),
       rewrittenQuery: typeof item.rewrittenQuery === 'string' ? item.rewrittenQuery.slice(0, 240) : undefined,
-      topicAnchor: typeof item.topicAnchor === 'string' ? item.topicAnchor.slice(0, 16) : undefined,
+      topicAnchor: typeof item.topicAnchor === 'string' ? item.topicAnchor.slice(0, MAX_ANCHOR_CHARS) : undefined,
+      rejectedByLogit: item.rejectedByLogit === true,
     }
   })
 }
@@ -187,30 +193,42 @@ export async function appendTurn(
   return { session, historyReset }
 }
 
-/** 指代词与省略续问信号 */
-const PRONOUN_RE = /(?:它|它们|这个|那个|这些|那些|该方案|该文档|该配置|上述内容|上述|上文|前文|前者|后者|其中|其|这|那)/
-const CONTINUATION_RE = /^(?:那么?|还有(?:呢)?|另外|接着|继续|再|而且|此外|同样|具体点?|展开(?:说|讲|一下)?|详细(?:说|讲)?|呢)/
-const NOISE_RE = /^(?:为什么|怎么样|怎么|如何|有哪些|哪个|什么|多少|多久|几次|是否|能否|能不能|可以|请问|告诉|说明|解释|介绍|一下|以及|还有|那么|这个|那个|它们|其中|上述|一个|的话|不是|没有|关于|根据|按照|对应|相关|具体|详细|分别|主要|一般|通常|需要|应该|建议|必须|进行|使用|采用|包括|包含|带来|变化|影响|区别|区分|判断|支持|配置|设置|按哪)$/
+/**
+ * 指代词与省略续问信号（W4 Day4 收紧）：
+ * - 去掉单字「这 / 那 / 其」，避免把「那 Redis 缓存雪崩…」「那 P2 级故障…」里的句首承接词误判成指代；
+ * - 保留「这项 / 那项 / 后者」等明确指代形式。
+ */
+const PRONOUN_RE = /(?:它|它们|这个|那个|这项|那项|这部分|那部分|这些|那些|该方案|该策略|该文档|该配置|上述内容|上述|上文|前文|前者|后者|其中)/
+const CONTINUATION_RE = /^(?:那么|还有(?:呢)?|另外|接着|继续|而且|此外|同样|具体点?|展开(?:说|讲|一下)?|详细(?:说|讲)?|呢)/
+const NOISE_RE = /^(?:为什么|怎么样|怎么|怎样|如何|有哪些|哪个|什么|多少|多久|几次|是否|能否|能不能|可以|请问|告诉|说明|解释|介绍|一下|以及|还有|那么|这个|那个|它们|其中|上述|一个|的话|不是|没有|关于|根据|按照|对应|相关|具体|详细|分别|主要|一般|通常|需要|应该|建议|必须|进行|使用|采用|包括|包含|带来|变化|影响|区别|区分|判断|支持|好处|规定|配置|设置|按哪)$/
 
 /** 从上一轮的独立问题中提取主题锚点，供规则改写替换指代词 */
 export function extractTopicAnchor(query: string): string {
   const cleaned = query
     .replace(/[？?！!。，,、：:；;"'“”‘’（）()【】\[\]]/g, ' ')
-    .replace(/(为什么|怎么样|怎么|如何|有哪些|哪些|哪个|什么|多少|多久|几次|是否|能否|能不能|可以|请问|应注意|需要|应该|建议|一般|通常|按哪|分为|分别|带来|变化|影响|区别|区分|判断|支持|配置|设置|包括|包含|使用|采用|进行)/g, ' ')
+    .replace(/的|与|和|及|或/g, ' ')
+    .replace(/(为什么|怎么样|怎么|怎样|如何|有哪些|哪些|哪个|什么|多少|多久|几次|是否|能否|能不能|可以|请问|应注意|需要|应该|建议|一般|通常|按哪|分为|分别|带来|变化|影响|区别|区分|判断|支持|配置|设置|包括|包含|使用|采用|进行|好处|规定)/g, ' ')
   const clean = (raw: string) => raw
-    .replace(/^(?:按|把|将|对|给|在|从|与|和|及|的|了|是|有|为|都|也|就|会|能|要|吗|呢|啊)+/, '')
-    .replace(/(?:的|了|吗|呢|啊|吧)+$/g, '')
+    .replace(/^(?:按|把|将|对|给|在|从|与|和|及|的|了|是|有|为|都|也|就|会|能|要|吗|呢|啊|那|这|其)+/, '')
+    .replace(/(?:的|了|吗|呢|啊|吧|时|里|上|中|有)+$/g, '')
   const pieces = cleaned.split(/\s+/).map(clean).filter(Boolean)
   for (let i = 0; i < pieces.length; i++) {
     let piece = pieces[i]
     if (NOISE_RE.test(piece)) continue
-    // 2–3 字中文修饰词 + 紧随的英文术语合并，保留「本地 Embedding」这类完整主语
-    if (piece.length <= 3 && /[\u4e00-\u9fff]/.test(piece) && i + 1 < pieces.length && /^[A-Za-z0-9]/.test(pieces[i + 1])) {
-      piece = `${piece} ${pieces[i + 1]}`
+    if (i + 1 < pieces.length) {
+      const next = pieces[i + 1]
+      // 2–3 字中文修饰词 + 紧随的英文术语合并，保留「本地 Embedding」这类完整主语
+      if (piece.length <= 3 && /^[\u4e00-\u9fff]+$/.test(piece) && /^[A-Za-z0-9]/.test(next)) {
+        piece = `${piece} ${next}`
+      } else if (/^[A-Za-z0-9][A-Za-z0-9.+-]{0,9}$/.test(piece) && /^[\u4e00-\u9fff]{2,6}/.test(next)) {
+        // 短英文平台/代号 + 中文主题词合并（MySQL 慢查询 / P2 级故障），避免锚点退化成泛泛的 MySQL 或 P2
+        const zhMatch = next.match(/^[\u4e00-\u9fff]{2,6}/)![0]
+        piece = `${piece} ${zhMatch}`
+      }
     }
-    if (piece.length >= 2 && piece.length <= 24 && /[\u4e00-\u9fffA-Za-z0-9]/.test(piece)) return piece
+    if (piece.length >= 2 && piece.length <= MAX_ANCHOR_CHARS && /[\u4e00-\u9fffA-Za-z0-9]/.test(piece)) return piece
   }
-  return query.replace(/[？?！!。，,、]/g, '').slice(0, 20)
+  return query.replace(/[？?！!。，,、]/g, '').slice(0, MAX_ANCHOR_CHARS)
 }
 
 /** 规则改写：仅在出现指代或省略续问时补全主题锚点，独立问题原样放行 */
@@ -221,12 +239,14 @@ export function rewriteQueryRule(question: string, history: HistoryTurn[]): Rewr
       source: 'none',
       reason: '首轮无会话历史，原问题可独立检索',
       usedHistory: 0,
-      anchor: extractTopicAnchor(question).slice(0, 20),
+      anchor: extractTopicAnchor(question).slice(0, MAX_ANCHOR_CHARS),
     }
   }
   const prev = history[history.length - 1]
-  // 锚点优先沿用上一轮已固化的主题，否则从上一轮「原始问题」提取（绝不用累积改写串）
-  const anchor = (prev.topicAnchor || extractTopicAnchor(prev.question)).slice(0, 20)
+  // W4 Day4：被 logit 门禁拒答的轮次不参与锚点更新，回溯最近一个有效轮次，防止文档外话题污染后续追问
+  const anchorTurn = [...history].reverse().find((t) => !t.rejectedByLogit) ?? prev
+  // 锚点优先沿用已固化的主题，否则从原始问题提取（绝不用累积改写串）
+  const anchor = (anchorTurn.topicAnchor || extractTopicAnchor(anchorTurn.question)).slice(0, MAX_ANCHOR_CHARS)
   const hasPronoun = PRONOUN_RE.test(question)
   const hasContinuation = CONTINUATION_RE.test(question) || question.replace(/[？?！!。.\s]/g, '').length <= 6
   if (!hasPronoun && !hasContinuation) {
@@ -235,7 +255,7 @@ export function rewriteQueryRule(question: string, history: HistoryTurn[]): Rewr
       source: 'none',
       reason: '当前问题语义自足，无需指代消解',
       usedHistory: 0,
-      anchor: extractTopicAnchor(question).slice(0, 20),
+      anchor: extractTopicAnchor(question).slice(0, MAX_ANCHOR_CHARS),
     }
   }
   if (!anchor) {
@@ -245,7 +265,10 @@ export function rewriteQueryRule(question: string, history: HistoryTurn[]): Rewr
   const stripped = question.replace(CONTINUATION_RE, '').replace(/^[\s，,：:]*/, '')
   let rewritten: string
   if (hasPronoun && PRONOUN_RE.test(stripped)) {
-    rewritten = stripped.replace(PRONOUN_RE, anchor)
+    rewritten = stripped
+      .replace(PRONOUN_RE, anchor)
+      .replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, '$1 $2')
+      .replace(/([\u4e00-\u9fff])([A-Za-z0-9])/g, '$1 $2')
   } else if (stripped.length >= 4) {
     rewritten = `${anchor}：${stripped}`
   } else {
@@ -300,7 +323,7 @@ export async function rewriteQueryModel(
     source: 'model',
     reason: 'LLM 结合会话历史补全指代与省略',
     usedHistory: recent.length,
-    anchor: extractTopicAnchor(cleaned).slice(0, 20),
+    anchor: extractTopicAnchor(cleaned).slice(0, MAX_ANCHOR_CHARS),
   }
 }
 

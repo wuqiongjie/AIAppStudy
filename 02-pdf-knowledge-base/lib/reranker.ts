@@ -16,9 +16,12 @@ export interface Reranker {
   readonly info: RerankInfo
   /** 逐条返回 query 与 passage 的相关性分数，顺序与 passages 一致 */
   score(query: string, passages: string[]): Promise<number[]>
+  /** 跨查询扁平批推理：把多组 (query, passage) 打平成统一批次，减少 ONNX 调用次数并吃满 batch */
+  scorePairs(pairs: { query: string; passage: string }[]): Promise<number[]>
 }
 
-const BATCH_SIZE = 8
+/** W4 Day4：批大小由 8 调至 16，配合跨查询扁平化提升 CPU 重排吞吐 */
+const BATCH_SIZE = 16
 const DEFAULT_MODEL = 'Xenova/bge-reranker-base'
 
 /**
@@ -54,13 +57,16 @@ function createLocalReranker(): Reranker {
   return {
     info: { provider: 'local', model: modelId, scoreType: 'logit' },
     async score(query, passages) {
-      if (passages.length === 0) return []
+      return this.scorePairs(passages.map((passage) => ({ query, passage })))
+    },
+    async scorePairs(pairs) {
+      if (pairs.length === 0) return []
       const { tokenizer, model } = await getInstance()
       const scores: number[] = []
-      for (let i = 0; i < passages.length; i += BATCH_SIZE) {
-        const batch = passages.slice(i, i + BATCH_SIZE)
-        const inputs = await tokenizer(Array(batch.length).fill(query), {
-          text_pair: batch,
+      for (let i = 0; i < pairs.length; i += BATCH_SIZE) {
+        const batch = pairs.slice(i, i + BATCH_SIZE)
+        const inputs = await tokenizer(batch.map((p) => p.query), {
+          text_pair: batch.map((p) => p.passage),
           padding: true,
           truncation: true,
         })

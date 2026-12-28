@@ -113,3 +113,9 @@ button.small { height: 28px; padding: 0 12px; font-size: 12px; }
 .turn-head .meta { font-weight: 400; margin-left: auto; }
 .turn-rewrite { font-size: 11px; color: #3370ff; margin-top: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .turn-answer { font-size: 12px; color: #646a73; margin-top: 4px; line-height: 1.6; }
+
+/* W4 Day4：标定表、多轮评测与工具自检 */
+.calibration-box .hint b { color: #3370ff; }
+.logit-sweep-table td:nth-child(2), .logit-sweep-table td:nth-child(3), .logit-sweep-table td:nth-child(4) { font-family: inherit; }
+.mt-detail-table td:nth-child(4), .window-probe-table td:nth-child(4), .full-window-table td:nth-child(4) { font-family: inherit; }
+.tool-json { background: #1f2329; color: #d4e157; padding: 14px 16px; border-radius: 8px; font-size: 12px; max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-word; }

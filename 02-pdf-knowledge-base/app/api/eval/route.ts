@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { NextResponse } from 'next/server'
-import { evaluateRetrieval, type EvalCase, type EvalSummary } from '@/lib/eval'
+import { calibrateLogitThreshold, evaluateRetrieval, type EvalCase, type EvalSummary } from '@/lib/eval'
 import { buildContext, chatComplete, CompletionError, SYSTEM_PROMPT } from '@/lib/rag'
 import {
   DEFAULT_RERANK_WINDOW,
@@ -21,7 +21,7 @@ export const dynamic = 'force-dynamic'
 
 const EVAL_SET_PATH = path.join(process.cwd(), 'data', 'eval-set.json')
 const MODES: RetrievalMode[] = ['dense', 'bm25', 'hybrid', 'rerank']
-const WINDOWS = [5, 10, 20]
+const WINDOWS = [3, 5, 10, 20]
 
 const scaleOf = (mode: RetrievalMode): 'cosine' | 'bm25' | 'rrf' | 'rerank' =>
   mode === 'bm25' ? 'bm25' : mode === 'hybrid' ? 'rrf' : mode === 'rerank' ? 'rerank' : 'cosine'
@@ -41,6 +41,7 @@ export async function POST(request: Request) {
       docIds?: unknown
       logitThreshold?: unknown
       windowProbe?: unknown
+      fullWindowProbe?: boolean
     }
     const mode = parseRetrievalMode(body.mode)
     const topK = body.topK === undefined ? 3 : Number(body.topK)
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
       rerankMeta = reranked.meta
     }
     const report = evaluateRetrieval(cases, results, topK, threshold, scaleOf(mode), { logitThreshold })
+    let rerankRowsForCalibration = mode === 'rerank' ? results : null
 
     let comparison: {
       mode: RetrievalMode
@@ -108,6 +110,7 @@ export async function POST(request: Request) {
             rerankMeta = reranked.meta
             modeResults = reranked.results
           }
+          rerankRowsForCalibration = modeResults
         } else {
           modeResults = runRetrieval(ctx, questions, topK, { mode: m, rrfK })
         }
@@ -145,32 +148,68 @@ export async function POST(request: Request) {
       }
     }
 
-    // 可选：候选窗口 5 / 10 / 20 的精排耗时与质量探针（固定代表题，便于横向比较）
-    let windowProbe: {
-      window: number
-      rerankMs: number
-      scoredCount: number
-      top1HitRate: number
-      negativeRejected: number
-    }[] | undefined
+    // logit 阈值标定：优先复用已算出的重排结果，未跑重排但要求标定时补跑一次精排
+    if (!rerankRowsForCalibration && body.logitThreshold !== undefined) {
+      const extraRerank = await rerankCandidates(questions, rrfCandidates, topK)
+      rerankRowsForCalibration = extraRerank.results
+    }
+    const logitCalibration = rerankRowsForCalibration
+      ? calibrateLogitThreshold(evaluateRetrieval(cases, rerankRowsForCalibration, topK, threshold, 'rerank', { logitThreshold }).rows)
+      : null
+
+    // 窗口探针与全量窗口对照共用的统计行构造
+    const buildProbeRow = (
+      w: number,
+      probeCases: EvalCase[],
+      probeQuestions: string[],
+      reranked: import('@/lib/types').SearchHit[][],
+      meta: RerankMeta,
+      gate: number,
+    ) => {
+      const rep = evaluateRetrieval(probeCases, reranked, topK, threshold, 'rerank', { logitThreshold: gate })
+      const pos = rep.rows.filter((r) => !r.negative)
+      return {
+        window: w,
+        rerankMs: meta.rerankMs,
+        scoredCount: meta.scoredCount,
+        hitAtK: rep.summary.hitAtK,
+        mrrAtK: rep.summary.mrrAtK,
+        top1HitRate: Number((pos.filter((r) => r.firstRelevantRank === 1).length / Math.max(1, pos.length)).toFixed(4)),
+        positiveFalseReject: pos.filter((r) => r.logitRejected).length,
+        negativeRejected: rep.summary.logitRejected ?? 0,
+        negativeTotal: rep.summary.negative,
+      }
+    }
+
+    // 可选：候选窗口 5 / 10 / 20 的精排耗时与质量探针（跨 3 份文档 12 道代表题：8 正 + 4 负）
+    let windowProbe: ReturnType<typeof buildProbeRow>[] | undefined
+    let probeSetInfo: { total: number; positive: number; negative: number } | undefined
     if (body.windowProbe === true) {
-      const probeIds = new Set(['Q02', 'Q14', 'Q22', 'Q28', 'Q32', 'Q36', 'Q37', 'Q38'])
+      const probeIds = new Set(['Q02', 'Q07', 'Q22', 'Q28', 'Q40', 'Q45', 'Q51', 'Q55', 'Q36', 'Q37', 'Q61', 'Q62'])
       const probeIdx = cases.map((c, i) => (probeIds.has(c.id) ? i : -1)).filter((i) => i >= 0)
       const probeCases = probeIdx.map((i) => cases[i])
       const probeQuestions = probeCases.map((c) => c.question)
+      probeSetInfo = {
+        total: probeCases.length,
+        positive: probeCases.filter((c) => !c.negative).length,
+        negative: probeCases.filter((c) => c.negative).length,
+      }
       windowProbe = []
       for (const w of WINDOWS) {
         const cand = runRetrieval(ctx, probeQuestions, topK, { mode: 'rerank', rrfK, rerankWindow: w })
         const { results: reranked, meta } = await rerankCandidates(probeQuestions, cand, topK)
-        const rep = evaluateRetrieval(probeCases, reranked, topK, threshold, 'rerank', { logitThreshold })
-        const pos = rep.rows.filter((r) => !r.negative)
-        windowProbe.push({
-          window: w,
-          rerankMs: meta.rerankMs,
-          scoredCount: meta.scoredCount,
-          top1HitRate: Number((pos.filter((r) => r.firstRelevantRank === 1).length / Math.max(1, pos.length)).toFixed(4)),
-          negativeRejected: rep.rows.filter((r) => r.negative && r.top1Logit !== undefined && r.top1Logit < (logitThreshold ?? 0)).length,
-        })
+        windowProbe.push(buildProbeRow(w, probeCases, probeQuestions, reranked, meta, logitThreshold ?? 0))
+      }
+    }
+
+    // 可选：全量评测集上的窗口 5 / 10 / 20 对照（候选池超过 20 块后，验证窗口拐点是否仍为 5）
+    let fullWindowProbe: ReturnType<typeof buildProbeRow>[] | undefined
+    if (body.fullWindowProbe === true) {
+      fullWindowProbe = []
+      for (const w of WINDOWS) {
+        const cand = runRetrieval(ctx, questions, topK, { mode: 'rerank', rrfK, rerankWindow: w })
+        const { results: reranked, meta } = await rerankCandidates(questions, cand, topK)
+        fullWindowProbe.push(buildProbeRow(w, cases, questions, reranked, meta, logitThreshold ?? 0))
       }
     }
 
@@ -211,10 +250,14 @@ export async function POST(request: Request) {
       rerankWindow,
       logitThreshold,
       bm25Vocabulary: ctx.bm25Index?.vocabularySize ?? 0,
+      poolSize: ctx.items.length,
       rerank: rerankMeta,
       report,
       comparison,
+      logitCalibration,
       windowProbe,
+      probeSetInfo,
+      fullWindowProbe,
       timings: { retrieveMs: Date.now() - t0, totalMs: Date.now() - t0 },
     })
   } catch (err) {

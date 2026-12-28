@@ -181,3 +181,104 @@ export function evaluateRetrieval(
     rows,
   }
 }
+
+export interface ThresholdSweepPoint {
+  threshold: number
+  /** 正样本被误拒的条数（logit < threshold） */
+  falseRejectPositive: number
+  /** 负样本成功拒答的条数 */
+  rejectedNegative: number
+  /** 负样本被误放行的条数 */
+  missedNegative: number
+  /** 平衡准确率 = (正样本召回率 + 负样本拒答率) / 2，避免正负比例悬殊时指标虚高 */
+  balancedAccuracy: number
+}
+
+export interface LogitCalibration {
+  minPositive: number
+  maxNegative: number
+  /** minPositive - maxNegative；> 0 表示两类 Top-1 logit 完全可分 */
+  margin: number
+  /** 综合平衡准确率、误拒惩罚与边界中点距离选出的推荐阈值 */
+  suggestedThreshold: number
+  suggestedBalancedAccuracy: number
+  /** 保证 0 误拒的正样本边界阈值（取 minPositive，判定条件为 logit < threshold） */
+  zeroFalseRejectThreshold: number
+  zeroFalseRejectRejectedNegatives: number
+  sweep: ThresholdSweepPoint[]
+}
+
+const round4 = (n: number) => Number(n.toFixed(4))
+
+/**
+ * W4 Day4：logit 拒答阈值扫描标定。
+ * 语料扩大与负样本变难后，minPositive 与 maxNegative 可能重叠；仅取两端中点不再稳妥，
+ * 因此同时给出候选阈值扫描表（平衡准确率）与「零误拒约束下的最低可用阈值」两条选型线。
+ */
+export function calibrateLogitThreshold(rows: EvalRow[]): LogitCalibration | null {
+  const pos = rows.filter((r) => !r.negative && r.top1Logit !== undefined).map((r) => r.top1Logit!)
+  const neg = rows.filter((r) => r.negative && r.top1Logit !== undefined).map((r) => r.top1Logit!)
+  if (pos.length === 0 || neg.length === 0) return null
+  const minPositive = Math.min(...pos)
+  const maxNegative = Math.max(...neg)
+
+  const lo = Math.floor(Math.min(minPositive, maxNegative) - 1)
+  const hi = Math.ceil(Math.max(minPositive, maxNegative) + 1)
+  const candidates = new Set<number>()
+  for (let t = Math.max(lo, -6); t <= Math.min(hi, 8); t += 0.5) candidates.add(round4(t))
+  // 额外加入相邻样本边界的中点，确保最优分割点一定在候选集中
+  const sorted = [...new Set([...pos, ...neg])].sort((a, b) => a - b)
+  for (let i = 1; i < sorted.length; i++) {
+    const mid = round4((sorted[i - 1] + sorted[i]) / 2)
+    if (mid >= -20 && mid <= 20) candidates.add(mid)
+  }
+  candidates.add(round4(minPositive))
+
+  const evalAt = (t: number): ThresholdSweepPoint => {
+    const falseRejectPositive = pos.filter((v) => v < t).length
+    const rejectedNegative = neg.filter((v) => v < t).length
+    const tpr = 1 - falseRejectPositive / pos.length
+    const tnr = rejectedNegative / neg.length
+    return {
+      threshold: t,
+      falseRejectPositive,
+      rejectedNegative,
+      missedNegative: neg.length - rejectedNegative,
+      balancedAccuracy: round4((tpr + tnr) / 2),
+    }
+  }
+
+  const all = [...candidates].sort((a, b) => a - b).map(evalAt)
+  const midTarget = (minPositive + maxNegative) / 2
+  const ranked = [...all].sort(
+    (a, b) =>
+      b.balancedAccuracy - a.balancedAccuracy ||
+      a.falseRejectPositive - b.falseRejectPositive ||
+      Math.abs(a.threshold - midTarget) - Math.abs(b.threshold - midTarget),
+  )
+  const best = ranked[0]
+  const zeroPoint = evalAt(round4(minPositive))
+
+  const sweepLo = Math.max(-4, Math.floor(Math.min(minPositive, maxNegative) - 0.5))
+  const sweepHi = Math.min(8, Math.ceil(Math.max(minPositive, maxNegative) + 0.5))
+  const sweepMap = new Map<number, ThresholdSweepPoint>()
+  for (let t = sweepLo; t <= sweepHi + 1e-6; t += 0.5) {
+    const p = evalAt(round4(t))
+    sweepMap.set(p.threshold, p)
+  }
+  // 把两个关键决策点并入表格，保证界面上的每一行都与上方推荐值精确对应
+  sweepMap.set(best.threshold, best)
+  sweepMap.set(zeroPoint.threshold, zeroPoint)
+  const sweep = [...sweepMap.values()].sort((a, b) => a.threshold - b.threshold)
+
+  return {
+    minPositive: round4(minPositive),
+    maxNegative: round4(maxNegative),
+    margin: round4(minPositive - maxNegative),
+    suggestedThreshold: best.threshold,
+    suggestedBalancedAccuracy: best.balancedAccuracy,
+    zeroFalseRejectThreshold: zeroPoint.threshold,
+    zeroFalseRejectRejectedNegatives: zeroPoint.rejectedNegative,
+    sweep,
+  }
+}

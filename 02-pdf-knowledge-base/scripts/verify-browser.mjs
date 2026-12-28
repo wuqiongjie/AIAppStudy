@@ -1,6 +1,6 @@
 /**
- * W4 Day3 本机 Google Chrome 真实交互验收（CDP over WebSocket，Node 22+）。
- * 运行前提：npm run dev（http://localhost:3200）。
+ * W4 Day4 本机 Google Chrome 真实交互验收（CDP over WebSocket，Node 22+）。
+ * 运行前提：npm run dev（http://localhost:3200）且库内已入库三份 PDF。
  * 注意：Next 16 dev 默认拦截来自 127.0.0.1 的开发资源请求，须访问 localhost。
  */
 import { spawn } from 'node:child_process'
@@ -82,22 +82,27 @@ async function main() {
   await cdp.send('Page.enable')
   await cdp.send('Page.navigate', { url: URL })
 
+  const libMeta = await (await fetch('http://localhost:3200/api/index')).json()
+  const expectedTotalChunks = libMeta.library.documents.reduce((n, d) => n + d.items.length, 0)
+  const firstDocChunks = libMeta.library.documents[0].items.length
+
   console.log('[1] 页面加载与多文档库渲染')
-  await waitFor(() => cdp.eval(`document.querySelectorAll('.doc-item').length === 2`), 30000, '文档库 2 条')
-  assert(await cdp.eval(`document.querySelector('h1').textContent.includes('W4 Day3')`), '页面标题渲染正常')
-  assert(await cdp.eval(`document.querySelectorAll('.doc-item').length === 2`), '文档库显示 2 份文档')
-  assert(await cdp.eval(`[...document.querySelectorAll('.badge')].some(e => e.textContent === 'sample-rag-handbook')`), '显示迁移后的 rag-handbook docId')
-  assert(await cdp.eval(`[...document.querySelectorAll('.badge')].some(e => e.textContent === 'sample-deploy-runbook')`), '显示新增的 deploy-runbook docId')
-  assert(await cdp.eval(`document.querySelectorAll('.chunk').length === 12`), '分块预览渲染 12 块（7 + 5）')
+  await waitFor(() => cdp.eval(`document.querySelectorAll('.doc-item').length === 3`), 30000, '文档库 3 条')
+  assert(await cdp.eval(`document.querySelector('h1').textContent.includes('W4 Day4')`), '页面标题 W4 Day4 渲染正常')
+  assert(await cdp.eval(`document.querySelectorAll('.doc-item').length === 3`), '文档库显示 3 份文档')
+  assert(await cdp.eval(`[...document.querySelectorAll('.badge')].some(e => e.textContent === 'sample-rag-handbook')`), '显示 rag-handbook docId')
+  assert(await cdp.eval(`[...document.querySelectorAll('.badge')].some(e => e.textContent === 'sample-deploy-runbook')`), '显示 deploy-runbook docId')
+  assert(await cdp.eval(`[...document.querySelectorAll('.badge')].some(e => e.textContent === 'sample-db-cache-ops')`), '显示新增的 db-cache-ops docId')
+  assert(await cdp.eval(`document.querySelectorAll('.chunk').length === ${expectedTotalChunks}`), `分块预览渲染全部 ${expectedTotalChunks} 块`)
 
   console.log('[2] docId 范围勾选交互')
   await cdp.eval(`document.querySelectorAll('.doc-check input')[0].click()`)
-  await waitFor(() => cdp.eval(`document.querySelectorAll('.chunk').length === 7`), 8000, '范围为单文档 7 块')
-  assert(await cdp.eval(`document.querySelectorAll('.chunk').length === 7`), '勾选一份文档后分块预览缩减为 7 块')
+  await waitFor(() => cdp.eval(`document.querySelectorAll('.chunk').length === ${firstDocChunks}`), 8000, `范围为单文档 ${firstDocChunks} 块`)
+  assert(await cdp.eval(`document.querySelectorAll('.chunk').length === ${firstDocChunks}`), '勾选第一份文档后分块预览缩减为其块数')
   assert(await cdp.eval(`[...document.querySelectorAll('.panel-head h2')].some(h => h.textContent.includes('文档库') && h.textContent.includes('rag-handbook'))`), '检索范围标签更新为单文档')
   await cdp.eval(`document.querySelectorAll('.doc-check input')[0].click()`)
-  await waitFor(() => cdp.eval(`document.querySelectorAll('.chunk').length === 12`), 8000, '恢复全库 12 块')
-  assert(await cdp.eval(`document.querySelectorAll('.chunk').length === 12`), '取消勾选恢复全库 12 块')
+  await waitFor(() => cdp.eval(`document.querySelectorAll('.chunk').length === ${expectedTotalChunks}`), 8000, `恢复全库 ${expectedTotalChunks} 块`)
+  assert(await cdp.eval(`document.querySelectorAll('.chunk').length === ${expectedTotalChunks}`), '取消勾选恢复全库块数')
 
   console.log('[3] 跨文档检索交互')
   await cdp.eval(`(() => {
@@ -161,24 +166,33 @@ async function main() {
   await waitFor(() => cdp.eval(`document.querySelectorAll('.session-turn').length === 0`), 8000, '会话轨迹清空')
   assert(await cdp.eval(`document.body.textContent.includes('已清空会话')`), '清空会话提示渲染且不影响文档索引库')
 
-  console.log('[5] 跨文档评测与窗口探针交互')
+  console.log('[5] 跨文档评测、logit 标定与 4 档窗口探针交互')
   await cdp.eval(`(() => {
     // 关闭模型拒答抽检以缩短交互验证时间，保留四模式对照与窗口探针
     const boxes = [...document.querySelectorAll('.eval-controls .check-label input')];
     if (boxes[1].checked) boxes[1].click();
     [...document.querySelectorAll('button')].find(b => b.textContent.includes('运行评测')).click();
   })()`)
-  await waitFor(() => cdp.eval(`document.querySelectorAll('.eval-table').length >= 3`), 180000, '评测表渲染')
-  const tables = await cdp.eval(`document.querySelectorAll('.eval-table').length`)
-  const cmpRows = await cdp.eval(`document.querySelectorAll('.eval-table')[0].querySelectorAll('tbody tr').length`)
-  const probeRows = await cdp.eval(`document.querySelectorAll('.eval-table')[1].querySelectorAll('tbody tr').length`)
-  const evalRows = await cdp.eval(`document.querySelectorAll('.eval-table')[2].querySelectorAll('tbody tr').length`)
-  assert(tables === 3 && cmpRows === 4, '四模式对照表 4 行渲染', `tables=${tables} cmpRows=${cmpRows}`)
-  assert(probeRows === 3, '候选窗口 5/10/20 探针表 3 行渲染', `probeRows=${probeRows}`)
-  assert(evalRows === 38, '逐题评测表 38 行渲染', `evalRows=${evalRows}`)
-  assert(await cdp.eval(`document.body.textContent.includes('跨文档 logit 可分性')`), 'logit 可分性提示渲染')
+  await waitFor(() => cdp.eval(`!!document.querySelector('.logit-sweep-table') && document.querySelectorAll('.eval-detail-table tbody tr').length > 0`), 300000, '评测与标定表渲染')
+  assert(await cdp.eval(`document.querySelectorAll('.comparison-table tbody tr').length === 4`), '四模式对照表 4 行渲染')
+  assert(await cdp.eval(`document.querySelectorAll('.window-probe-table tbody tr').length === 4`), '候选窗口 3/5/10/20 探针表 4 行渲染')
+  assert(await cdp.eval(`document.querySelectorAll('.eval-detail-table tbody tr').length === 63`), '逐题评测表 63 行渲染')
+  assert(await cdp.eval(`document.querySelectorAll('.logit-sweep-table tbody tr').length >= 5`), 'logit 阈值扫描标定表渲染')
+  assert(await cdp.eval(`document.body.textContent.includes('logit 拒答阈值标定')`), '阈值标定区域标题渲染')
 
-  console.log('[6] JS 异常检查')
+  console.log('[6] W5 检索工具接口面板交互')
+  await cdp.eval(`(() => {
+    const input = document.querySelector('.tool-panel input[type="text"]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, '灰度放量按哪三个比例递进？');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('.tool-panel button').click();
+  })()`)
+  await waitFor(() => cdp.eval(`!!document.querySelector('.tool-json') && document.querySelector('.tool-json').textContent.includes('evidence')`), 60000, '工具调用结果 JSON 渲染')
+  const toolText = await cdp.eval(`document.querySelector('.tool-json').textContent`)
+  assert(toolText.includes('search_knowledge_base') && toolText.includes('sample-deploy-runbook'), '页面工具面板渲染 search_knowledge_base 检索证据')
+
+  console.log('[7] JS 异常检查')
   assert(cdp.errors.length === 0, '0 条 JS 异常', cdp.errors.slice(0, 3).join(' | '))
   console.log(`\n结果：${passed} 项通过 / ${failed} 项失败`)
   ws.close()

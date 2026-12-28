@@ -264,5 +264,180 @@
     "relevantPages": [],
     "negative": true,
     "note": "文档外问题：含「配置」「归档」等跨库高频词"
+  },
+  {
+    "id": "Q39",
+    "question": "MySQL 慢查询 long_query_time 默认建议设为多少秒，核心交易库收紧到多少？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [1],
+    "note": "第三份文档：默认建议 1.0 秒，核心交易库 0.5 秒"
+  },
+  {
+    "id": "Q40",
+    "question": "单实例每分钟慢查询超过多少条触发告警，统一用哪个工具按 SQL 指纹聚合？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [1],
+    "note": "第三份文档：50 条告警，pt-query-digest 聚合"
+  },
+  {
+    "id": "Q41",
+    "question": "EXPLAIN 的 type 列出现 ALL 代表什么，rows 预估很大但实际返回很少该怎么处理？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [1],
+    "note": "第三份文档：ALL 全表扫描，执行 ANALYZE TABLE 更新统计信息"
+  },
+  {
+    "id": "Q42",
+    "question": "联合索引 (tenant_id, status, created_at) 为什么跳过 tenant_id 只查 status 无法直接命中？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [2],
+    "note": "第三份文档：最左前缀原则"
+  },
+  {
+    "id": "Q43",
+    "question": "覆盖索引有什么好处，单表索引数量建议控制在多少个以内？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [2],
+    "note": "第三份文档：无需回表 / Extra Using index；不超过 8 个"
+  },
+  {
+    "id": "Q44",
+    "question": "innodb_lock_wait_timeout 默认是多少秒，生产环境建议调小到多少秒？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [3],
+    "note": "第三份文档数字题：默认 50 秒，生产建议 5–10 秒"
+  },
+  {
+    "id": "Q45",
+    "question": "为什么未提交的空闲事务执行 DDL 会瞬间打满数据库连接池，应查询哪张表定位阻塞源头？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [3],
+    "note": "第三份文档：MDL 元数据锁排队；performance_schema.metadata_locks"
+  },
+  {
+    "id": "Q46",
+    "question": "InnoDB 默认事务隔离级别是什么，当前读依靠什么锁防止幻读？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [4],
+    "note": "第三份文档：REPEATABLE READ 可重复读；Next-Key Lock（记录锁加间隙锁）"
+  },
+  {
+    "id": "Q47",
+    "question": "半同步复制超时 rpl_semi_sync_master_timeout 默认多少毫秒，Binlog 生产推荐什么格式？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [5],
+    "note": "第三份文档：默认 10000 毫秒；生产推荐 ROW"
+  },
+  {
+    "id": "Q48",
+    "question": "Seconds_Behind_Source 延迟连续多久超过多少秒时，从库读流量会被摘除？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [5],
+    "note": "第三份文档：连续 1 分钟超过 30 秒摘除"
+  },
+  {
+    "id": "Q49",
+    "question": "Redis 缓存空值占位推荐的 TTL 是多少秒，布隆过滤器 1% 误判率约需每元素多少 bit？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [6],
+    "note": "第三份文档：30–60 秒（推荐 45 秒）；约 10 bit"
+  },
+  {
+    "id": "Q50",
+    "question": "Redis 热点 Key 重建加锁 SET lock:product:123 uuid NX EX 10 中 10 秒参数和 Lua 脚本分别防什么？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [7],
+    "note": "第三份文档：10 秒防持有者宕机死锁；Lua 比对 uuid 防误删他人锁"
+  },
+  {
+    "id": "Q51",
+    "question": "Redis 缓存雪崩的 TTL 随机化方案在 3600 秒上叠加多大抖动，Cache Aside 写操作顺序是什么？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [8],
+    "note": "第三份文档：±10%（±360 秒）；先更新数据库再删除缓存"
+  },
+  {
+    "id": "Q52",
+    "question": "Redis 删除大 Key 为什么必须用 UNLINK 而不能用 DEL，String 大 Key 阈值是多少？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [9],
+    "note": "第三份文档：UNLINK 异步删除避免阻塞主线程；String 大于 10KB"
+  },
+  {
+    "id": "Q53",
+    "question": "核心交易库容灾的 RPO 与 RTO 目标分别是多少，7-4-12 备份保留策略指什么？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [10],
+    "note": "第三份文档：RPO ≤ 5 分钟、RTO ≤ 30 分钟；7 天 + 4 周 + 12 个月"
+  },
+  {
+    "id": "Q54",
+    "question": "「P1 级故障要求 5 分钟内响应、30 分钟内止损」这条规定出自哪份手册的哪一页？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [4],
+    "note": "跨文档数字冲突：db-cache P10 同样含 RPO 5 分钟 / RTO 30 分钟，需靠「P1 / 止损」区分"
+  },
+  {
+    "id": "Q55",
+    "question": "TTL 统一设为 300 秒的是 CDN 缓存还是 Redis 缓存，出自哪份文档第几页？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [3],
+    "note": "跨文档 TTL 冲突：db-cache P8 的 3600 秒 Redis TTL 与 deploy P3 的 300 秒 CDN TTL 竞争"
+  },
+  {
+    "id": "Q56",
+    "question": "规定合规审计用的跨机房异地备份副本保留不少于 180 天的是哪份文档？",
+    "docId": "sample-db-cache-ops",
+    "relevantPages": [10],
+    "note": "跨文档 180 天冲突：deploy P4 关键审计日志归档 180 天形成强干扰"
+  },
+  {
+    "id": "Q57",
+    "question": "服务端心跳间隔 25 秒、连接空闲超时 60 秒的长连接配置在哪份手册？",
+    "docId": "sample-deploy-runbook",
+    "relevantPages": [4],
+    "note": "跨文档间隔数字干扰：与运维手册各类秒级超时参数竞争"
+  },
+  {
+    "id": "Q58",
+    "question": "Kafka 消费者的 max.poll.records 与 poll 会话超时如何配置？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "新领域外部负样本：含「配置」「超时」但 Kafka 完全不在三份手册内"
+  },
+  {
+    "id": "Q59",
+    "question": "Oracle RAC 集群的 SCAN IP 与 VIP 在故障切换时分别起什么作用？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "同领域邻近负样本：属于数据库运维话题但手册只覆盖 MySQL，检验 logit 门禁边界"
+  },
+  {
+    "id": "Q60",
+    "question": "MongoDB 分片集群如何设置分片键并调整均衡器迁移窗口？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "同领域邻近负样本：含「分片」「窗口」但 MongoDB 不在手册内"
+  },
+  {
+    "id": "Q61",
+    "question": "Redis 缓存雪崩时，发布灰度应该按 5%、25%、100% 递进还是直接全量？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "跨文档拼接陷阱：deploy P1 的灰度比例 + db-cache P8 的缓存雪崩，单页无法同时支撑"
+  },
+  {
+    "id": "Q62",
+    "question": "SSE 断线重连携带 lastEventId 时，如果 Redis 热点 Key 刚好过期要不要加互斥锁？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "跨文档拼接陷阱：deploy P4 的 SSE 重连 + db-cache P7 的热点 Key 互斥锁"
+  },
+  {
+    "id": "Q63",
+    "question": "把 MySQL 的 binlog_format 设为 STATEMENT 后，主从延迟 30 秒时如何调整 RAG 分块重叠？",
+    "relevantPages": [],
+    "negative": true,
+    "note": "跨文档拼接陷阱：db-cache P5 的 binlog 格式 + rag-handbook P3 的分块重叠"
   }
 ]

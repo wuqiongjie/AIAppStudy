@@ -1,0 +1,327 @@
+[
+  {
+    "id": "MT01",
+    "title": "灰度比例与回滚阈值连续指代",
+    "category": "基础指代",
+    "turns": [
+      {
+        "question": "灰度放量按哪三个比例递进，每一档至少观察多久？",
+        "expectRewrite": "none",
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [1]
+      },
+      {
+        "question": "那它至少观察多久？",
+        "expectRewrite": "changed",
+        "mustContain": ["灰度"],
+        "mustNotContain": ["它"],
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [1]
+      },
+      {
+        "question": "它连续失败几次会自动回滚？",
+        "expectRewrite": "changed",
+        "mustContain": ["灰度"],
+        "mustNotContain": ["它"],
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [2]
+      }
+    ]
+  },
+  {
+    "id": "MT02",
+    "title": "英文模型名锚点与跨主题切换",
+    "category": "主题锚点",
+    "turns": [
+      {
+        "question": "bge-small-zh-v1.5 输出多少维，为什么要做 L2 归一化？",
+        "expectRewrite": "none",
+        "docId": "sample-rag-handbook",
+        "relevantPages": [4]
+      },
+      {
+        "question": "为什么要对它做 L2 归一化？",
+        "expectRewrite": "changed",
+        "mustContain": ["bge-small-zh-v1.5"],
+        "mustNotContain": ["它"],
+        "docId": "sample-rag-handbook",
+        "relevantPages": [4]
+      },
+      {
+        "question": "本地 Embedding 首次运行需要下载多大的模型？",
+        "expectRewrite": "none",
+        "docId": "sample-rag-handbook",
+        "relevantPages": [4]
+      }
+    ]
+  },
+  {
+    "id": "MT03",
+    "title": "跨文档「后者」TTL 指代（规则易误绑前者）",
+    "category": "复合指代",
+    "turns": [
+      {
+        "question": "前端发布的健康检查与 Redis 缓存的 TTL 过期策略分别是怎么规定的？",
+        "expectRewrite": "none"
+      },
+      {
+        "question": "后者的 TTL 随机抖动比例是多少？",
+        "expectRewrite": "changed",
+        "mustContain": ["Redis"],
+        "mustNotContain": ["后者"],
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [8]
+      },
+      {
+        "question": "它的基础过期时间是多少秒？",
+        "expectRewrite": "changed",
+        "mustContainAny": ["TTL", "过期", "缓存"],
+        "mustNotContain": ["它"],
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [8]
+      }
+    ]
+  },
+  {
+    "id": "MT04",
+    "title": "链式关系指代「后者」与「前者」反转",
+    "category": "复合指代",
+    "turns": [
+      {
+        "question": "主从复制延迟摘除与热点 Key 互斥重建分别解决什么问题？",
+        "expectRewrite": "none"
+      },
+      {
+        "question": "后者加锁时为什么要设置过期时间？",
+        "expectRewrite": "changed",
+        "mustContainAny": ["互斥", "热点", "重建"],
+        "mustNotContain": ["后者"],
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [7]
+      },
+      {
+        "question": "前者延迟超过多少秒会摘除读流量？",
+        "expectRewrite": "changed",
+        "mustContainAny": ["主从", "复制延迟", "Seconds_Behind_Source"],
+        "mustNotContain": ["前者"],
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [5]
+      }
+    ]
+  },
+  {
+    "id": "MT05",
+    "title": "句首承接词「那」+ 明确新主题不应误改写",
+    "category": "误改写防护",
+    "turns": [
+      {
+        "question": "灰度放量按哪三个比例递进？",
+        "expectRewrite": "none",
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [1]
+      },
+      {
+        "question": "那 Redis 缓存雪崩时的 TTL 抖动比例是多少？",
+        "expectRewrite": "none",
+        "mustNotContain": ["灰度"],
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [8]
+      },
+      {
+        "question": "这个抖动是加在基础过期时间上的吗？",
+        "expectRewrite": "changed",
+        "mustContain": ["抖动"],
+        "mustNotContain": ["这个"],
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [8]
+      }
+    ]
+  },
+  {
+    "id": "MT06",
+    "title": "极短省略续问补全主语",
+    "category": "省略续问",
+    "turns": [
+      {
+        "question": "MySQL 慢查询的 long_query_time 默认建议设多少秒？",
+        "expectRewrite": "none",
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [1]
+      },
+      {
+        "question": "核心库呢？",
+        "expectRewrite": "changed",
+        "mustContain": ["核心"],
+        "mustContainAny": ["慢查询", "long_query_time"],
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [1]
+      },
+      {
+        "question": "怎么排查？",
+        "expectRewrite": "changed",
+        "mustContainAny": ["慢查询", "long_query_time"],
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [1]
+      }
+    ]
+  },
+  {
+    "id": "MT07",
+    "title": "拒答轮穿插后正样本主题锚点保持",
+    "category": "拒答一致性",
+    "turns": [
+      {
+        "question": "灰度放量按哪三个比例递进，每一档至少观察多久？",
+        "expectRewrite": "none",
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [1]
+      },
+      {
+        "question": "怎样用 WebLLM 在浏览器里跑本地大模型并量化到 25MB？",
+        "expectRewrite": "none",
+        "negative": true,
+        "note": "logit 陷阱负样本：应被拒答，且不应把后续追问锚点污染成「怎样用 / WebLLM」"
+      },
+      {
+        "question": "那它每一档至少观察多久？",
+        "expectRewrite": "changed",
+        "mustContain": ["灰度"],
+        "mustNotContain": ["WebLLM", "25MB", "怎样"],
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [1]
+      }
+    ]
+  },
+  {
+    "id": "MT08",
+    "title": "多轮拒答一致性与正样本切换不误拒",
+    "category": "拒答一致性",
+    "turns": [
+      {
+        "question": "Kafka 消费者的 max.poll.records 怎么设置？",
+        "expectRewrite": "none",
+        "negative": true
+      },
+      {
+        "question": "那 MongoDB 分片键呢？",
+        "expectRewrite": "none",
+        "negative": true,
+        "note": "拒答后的追问仍是文档外主题：即使规则补了上下文也不能被误放行"
+      },
+      {
+        "question": "MySQL 慢查询的 long_query_time 建议设多少秒？",
+        "expectRewrite": "none",
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [1],
+        "note": "连续拒答后回到正样本，不应被 logit 门槛误拒"
+      }
+    ]
+  },
+  {
+    "id": "MT09",
+    "title": "隔轮长跨度指代回指最早发布策略",
+    "category": "长跨度指代",
+    "turns": [
+      {
+        "question": "灰度放量按哪三个比例递进，每一档至少观察多久？",
+        "expectRewrite": "none",
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [1]
+      },
+      {
+        "question": "MySQL 慢查询每分钟超过多少条触发告警？",
+        "expectRewrite": "none",
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [1]
+      },
+      {
+        "question": "覆盖索引有什么好处？",
+        "expectRewrite": "none",
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [2]
+      },
+      {
+        "question": "最初提到的那项发布策略，全量完成后还要持续观察多久？",
+        "expectRewrite": "changed",
+        "mustContainAny": ["灰度", "发布"],
+        "mustNotContain": ["索引", "覆盖"],
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [1]
+      }
+    ]
+  },
+  {
+    "id": "MT10",
+    "title": "近邻普通指代（规则与模型都应稳定）",
+    "category": "基础指代",
+    "turns": [
+      {
+        "question": "联合索引 (tenant_id, status, created_at) 遵循什么原则？",
+        "expectRewrite": "none",
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [2]
+      },
+      {
+        "question": "CDN 缓存 TTL 统一设为多少秒？",
+        "expectRewrite": "none",
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [3]
+      },
+      {
+        "question": "它用的是什么响应头？",
+        "expectRewrite": "changed",
+        "mustContain": ["响应头"],
+        "mustNotContain": ["它"],
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [3]
+      }
+    ]
+  },
+  {
+    "id": "MT11",
+    "title": "故障分级对比中的「那 + 新主体」句式",
+    "category": "误改写防护",
+    "turns": [
+      {
+        "question": "P1 级故障要求几分钟内响应、几分钟内止损？",
+        "expectRewrite": "none",
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [4]
+      },
+      {
+        "question": "那 P2 级故障的响应时限是多少？",
+        "expectRewrite": "none",
+        "mustNotContain": ["P1"],
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [4]
+      },
+      {
+        "question": "它的缓解方案要求几小时内给出？",
+        "expectRewrite": "changed",
+        "mustContainAny": ["P2", "故障"],
+        "mustNotContain": ["它"],
+        "docId": "sample-deploy-runbook",
+        "relevantPages": [4]
+      }
+    ]
+  },
+  {
+    "id": "MT12",
+    "title": "概念辨析后接自足数字题不误改",
+    "category": "误改写防护",
+    "turns": [
+      {
+        "question": "缓存穿透和缓存击穿有什么区别？",
+        "expectRewrite": "none",
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [6, 7]
+      },
+      {
+        "question": "布隆过滤器的误判率设为 1% 时，每个元素大约需要多少 bit？",
+        "expectRewrite": "none",
+        "docId": "sample-db-cache-ops",
+        "relevantPages": [6]
+      }
+    ]
+  }
+]

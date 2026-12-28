@@ -6,6 +6,7 @@ import {
   extractTopicAnchor,
   getSession,
   HISTORY_SYSTEM_NOTE,
+  MAX_ANCHOR_CHARS,
   parseHistory,
   parseRewriteMode,
   rewriteQueryModel,
@@ -79,8 +80,8 @@ export async function POST(request: Request) {
         if (scopeKey(session.docIds) !== scopeKey(docIds) || body.resetHistory === true) {
           historyReset = true
         } else {
-          history = session.turns.map(({ question: q, answer: a, rewrittenQuery, topicAnchor }) => ({
-            question: q, answer: a, rewrittenQuery, topicAnchor,
+          history = session.turns.map(({ question: q, answer: a, rewrittenQuery, topicAnchor, rejectedByLogit }) => ({
+            question: q, answer: a, rewrittenQuery, topicAnchor, rejectedByLogit,
           }))
         }
       }
@@ -94,7 +95,7 @@ export async function POST(request: Request) {
         source: 'none',
         reason: rewriteMode === 'none' ? '已关闭查询改写' : '无可用历史，原问题可直接检索',
         usedHistory: 0,
-        anchor: extractTopicAnchor(question).slice(0, 12),
+        anchor: extractTopicAnchor(question).slice(0, MAX_ANCHOR_CHARS),
       }
     } else if (rewriteMode === 'model') {
       try {

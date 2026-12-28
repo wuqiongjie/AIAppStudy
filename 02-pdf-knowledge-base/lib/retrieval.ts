@@ -2,7 +2,7 @@ import { buildBM25Index, searchBM25, type BM25Index } from './bm25'
 import { getEmbedder } from './embedding'
 import { getReranker } from './reranker'
 import type { DocumentState, EmbeddingInfo, EmbeddedChunk, LibraryState, SearchHit } from './types'
-import { loadLibrary, searchTopK, selectDocuments } from './vector-store'
+import { cosineSimilarity, loadLibrary, searchTopK, selectDocuments } from './vector-store'
 
 /** 检索模式：纯稠密、纯关键词、混合融合、混合召回后交叉编码器重排 */
 export type RetrievalMode = 'dense' | 'bm25' | 'hybrid' | 'rerank'
@@ -209,10 +209,28 @@ export function runRetrieval(
     )
   }
 
-  if (mode === 'dense') return denseLists.map((hits) => hits.slice(0, topK))
+  /**
+   * 为所有候选块补齐真实稠密余弦 denseScore（包括仅由 BM25 召回的块），
+   * 防止后续按 denseScore 计算「余弦拒答率」时回退到 RRF 分或重排 logit 造成量纲污染。
+   * 仅作诊断与拒答字段补充，不改变 RRF 融合排序顺序。
+   */
+  const fillDenseScores = (lists: SearchHit[][]): SearchHit[][] => {
+    const itemMap = new Map(ctx.items.map((c) => [c.id, c]))
+    return lists.map((list, i) => {
+      const qv = ctx.queryVectors?.get(queries[i]) ?? ctx.vectors?.[i]
+      if (!qv) return list
+      return list.map((h) => {
+        if (h.denseScore !== undefined) return h
+        const item = itemMap.get(h.chunkId)
+        return item ? { ...h, denseScore: cosineSimilarity(qv, item.vector) } : h
+      })
+    })
+  }
+
+  if (mode === 'dense') return fillDenseScores(denseLists.map((hits) => hits.slice(0, topK)))
   if (mode === 'bm25') return bm25Lists.map((hits) => hits.slice(0, topK))
 
-  return denseLists.map((denseHits, i) =>
+  return fillDenseScores(denseLists.map((denseHits, i) =>
     rrfFuse(
       [
         { hits: denseHits, weight: denseWeight },
@@ -220,7 +238,7 @@ export function runRetrieval(
       ],
       rrfK,
     ).slice(0, mode === 'rerank' ? rerankWindow : topK),
-  )
+  ))
 }
 
 /**
@@ -235,11 +253,18 @@ export async function rerankCandidates(
   const reranker = getReranker()
   const t0 = Date.now()
   let scoredCount = 0
+  // 跨查询打平候选对，一次性按 BATCH_SIZE 推理，避免小窗口（如窗口 5）每题凑不满 batch 造成的低效
+  const flatPairs: { query: string; passage: string }[] = []
+  for (let i = 0; i < queries.length; i++) {
+    for (const h of candidates[i] ?? []) flatPairs.push({ query: queries[i], passage: h.text })
+  }
+  const flatScores = await reranker.scorePairs(flatPairs)
   const results: SearchHit[][] = []
-  // 串行处理 query，避免 ONNX 推理会话并发争抢 CPU/内存
+  let offset = 0
   for (let i = 0; i < queries.length; i++) {
     const list = candidates[i] ?? []
-    const scores = await reranker.score(queries[i], list.map((h) => h.text))
+    const scores = flatScores.slice(offset, offset + list.length)
+    offset += list.length
     scoredCount += scores.length
     results.push(
       list

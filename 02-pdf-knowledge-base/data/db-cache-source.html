@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>数据库与 Redis 缓存运维手册</title>
+<style>
+  body { font-family: "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.85; color: #222; margin: 40px; }
+  h1 { font-size: 23px; border-bottom: 2px solid #1677ff; padding-bottom: 8px; }
+  h2 { font-size: 18px; color: #0958d9; margin-top: 24px; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  code { background: #f0f5ff; padding: 2px 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>数据库与 Redis 缓存运维手册</h1>
+  <p>本手册面向后端与基础架构值班场景，规定 MySQL 慢查询、索引、连接池、主从复制与 Redis 缓存治理的排查阈值与处置流程。所有参数均以线上 MySQL 8.0 与 Redis 7.0 集群的生产基线为准，调整前必须在预发环境压测并留存变更单。</p>
+  <h2>一、慢查询监控与执行计划分析</h2>
+  <p>慢查询日志通过参数 <code>slow_query_log</code> 开启，阈值参数 <code>long_query_time</code> 默认建议设为 1.0 秒，核心交易库收紧到 0.5 秒。当单实例每分钟慢查询条数超过 50 条，或慢查询占比超过 1% 时触发告警。分析工具统一使用 <code>pt-query-digest</code> 按 SQL 指纹聚合，优先处理扫描行数乘以执行频次最高的语句，而不是只看单次耗时最长的语句。</p>
+  <p>排查顺序固定为：先跑 <code>EXPLAIN</code> 查看执行计划，再看 type 列（ALL 表示全表扫描、index 表示全索引扫描、range 为范围扫描、ref 为普通索引等值查询、const 为唯一索引命中），最后核对 rows 预估扫描行数与实际返回行数的偏差。若 rows 超过 10 万而实际只返回几十行，通常说明索引选择性差或优化器统计信息过期，需要执行 <code>ANALYZE TABLE</code> 更新统计信息。</p>
+</div>
+<div class="page">
+  <h2>二、联合索引与最左前缀原则</h2>
+  <p>联合索引遵循最左前缀原则。以 <code>(tenant_id, status, created_at)</code> 为例，查询条件包含 tenant_id 或同时包含 tenant_id 与 status 时可以命中索引；若跳过 tenant_id 只按 status 过滤，B+ 树无法直接定位有序区间。注意查询条件中用函数包裹索引列（如对 created_at 做 DATE_FORMAT 转换）会导致普通索引失效，应改写为范围条件。</p>
+  <p>覆盖索引是指 SELECT 需要的列全部包含在索引内，无需回表读取聚簇索引记录，执行计划 Extra 列会显示 Using index。单表索引数量建议控制在 8 个以内，每增加一个索引都会放大 INSERT 与 UPDATE 的写成本并占用缓冲池内存。B+ 树在千万级数据量下高度一般为 3 到 4 层，使用 <code>EXPLAIN</code> 的 key_len 字段可以验证联合索引实际使用了前多少个字节，避免误以为整根索引全部生效。</p>
+</div>
+<div class="page">
+  <h2>三、连接池配置与锁等待治理</h2>
+  <p>MySQL 实例级 <code>max_connections</code> 建议根据内存容量设置为 200 到 500，应用侧 HikariCP 的 <code>maximumPoolSize</code> 建议从 20 起步按压测调整，避免单应用占满数据库连接。连接池获取连接超时 <code>connectionTimeout</code> 设为 3000 毫秒；若该值调得过大，突发流量下请求线程会堆积在 Tomcat 工作线程池中，表现为网关层 504 而数据库 CPU 并不高。</p>
+  <p>行锁等待超时参数 <code>innodb_lock_wait_timeout</code> 默认是 50 秒，生产环境建议调小到 5 至 10 秒，让长事务快速失败释放锁。最危险的情况是开启事务后未提交（idle in transaction）却执行了表结构变更：DDL 操作需要获取 MDL 元数据锁，会被未提交事务阻塞，后续所有查询该表的请求排队等待 MDL 锁，瞬间打满连接池。发现此类堆积时应先用 <code>performance_schema.metadata_locks</code> 定位阻塞源头并 kill 对应线程。</p>
+</div>
+<div class="page">
+  <h2>四、事务隔离级别与 MVCC</h2>
+  <p>SQL 标准定义四种隔离级别：读未提交（READ UNCOMMITTED）、读已提交（READ COMMITTED）、可重复读（REPEATABLE READ）与串行化（SERIALIZABLE）。MySQL InnoDB 默认隔离级别是可重复读（RR）。脏读指读到其他事务尚未提交的修改，不可重复读指同一事务内两次读取同一行得到不同值，幻读指同一事务内两次范围查询多出幻影行。</p>
+  <p>在可重复读级别下，InnoDB 通过 MVCC 快照读解决普通查询的不可重复读；当前读（如 SELECT ... FOR UPDATE）则依赖 Next-Key Lock（记录锁加间隙锁）锁住区间来防止幻读。但 MVCC 快照依赖 undo log 链，长事务长时间不提交会导致 purge 线程无法清理旧版本数据，造成 undo 表空间膨胀与历史版本读取变慢。因此批处理任务必须分批提交，单批建议不超过 1000 行。</p>
+</div>
+<div class="page">
+  <h2>五、主从复制、Binlog 与读写延迟</h2>
+  <p>MySQL 默认采用异步主从复制：主库写入 Binlog 后立即返回客户端成功，不等从库接收。半同步复制插件开启后，主库需等待至少一个从库确认收到 Binlog 才返回，超时参数 <code>rpl_semi_sync_master_timeout</code> 默认 10000 毫秒，超时后自动降级回异步复制。Binlog 记录格式分为 STATEMENT、ROW 和 MIXED 三种，生产环境统一使用 ROW，避免非确定性函数在备库重放产生数据不一致。</p>
+  <p>监控主从延迟的核心指标是 <code>Seconds_Behind_Source</code>（旧版本名 Seconds_Behind_Master）。当从库延迟连续 1 分钟超过 30 秒时，代理层应将读流量从该从库摘除并切回主库或其他健康从库，同时告警排查大事务或批量更新。主从切换前必须核对 GTID 集合一致性，防止脑裂导致双主同时写入；大促期间批量数据订正应限速执行，每批间隔至少 100 毫秒。</p>
+</div>
+<div class="page">
+  <h2>六、缓存穿透与布隆过滤器</h2>
+  <p>缓存穿透是指恶意或异常流量反复查询数据库中根本不存在的数据（例如把商品 ID 篡改为 -1 或负数），请求绕过 Redis 直接打到 MySQL。标准防护手段是前置参数合法性校验，再加上布隆过滤器（Bloom Filter）拦截不存在的 ID。布隆过滤器的特性是「宁可误判存在，绝不漏判存在」：当误判率目标设为 1%（0.01）时，每个元素大约需要 10 bit（精确约 9.6 bit）的存储空间。</p>
+  <p>另一种轻量方案是「缓存空值」：查询数据库为空时，往 Redis 写入一个特殊占位值如 NULL_STR，并设置 30 到 60 秒的短 TTL（推荐 45 秒）。短 TTL 是为了在真实数据稍后写入数据库时，限制缓存空值带来的不一致窗口。空值占位方案必须配合单 key 过期抖动，防止大量无效 key 同时过期；布隆过滤器在数据删除后重建成本较高，适合读多写少且 ID 空间相对稳定的业务表。</p>
+</div>
+<div class="page">
+  <h2>七、热点缓存击穿与互斥重建</h2>
+  <p>缓存击穿针对的是「数据库中确实存在、但刚好物理过期」的热点 Key，与针对不存在数据的缓存穿透不同。典型场景是秒杀活动商品详情 Key 在某一秒到期，瞬间数万请求同时发现缓存未命中并涌入数据库。工程上常用两种解法：互斥锁重建与逻辑过期。</p>
+  <p>互斥锁方案要求抢到锁的线程去查库并回写缓存，其他线程短暂休眠 50 毫秒后重试。加锁命令必须是原子的 <code>SET lock:product:123 uuid NX EX 10</code>，其中锁过期时间 10 秒用于防止持有者宕机造成死锁，锁值使用唯一 uuid 并在释放时通过 Lua 脚本比对后再删除，避免线程 A 的超时锁被线程 B 误删。逻辑过期方案不给 Key 设置 Redis 物理 TTL，而是在 value 里存逻辑过期时间戳，发现过期后由后台线程异步重建，吞吐更高但短暂返回旧数据。</p>
+</div>
+<div class="page">
+  <h2>八、缓存雪崩、TTL 抖动与一致性</h2>
+  <p>缓存雪崩是指大量 Key 在同一时间窗口集体过期，或者 Redis 实例故障导致缓存层整体不可用。预防集体过期的核心手段是 TTL 随机化：基础过期时间设为 3600 秒，再叠加正负 10%（即正负 360 秒）的随机抖动，让过期时间点均匀散开。同时配合本地一级缓存（如 Caffeine，过期 10 秒）做多级兜底，并在 Redis 故障时启用限流降级而非无限重试。</p>
+  <p>缓存与数据库的一致性默认采用 Cache Aside（旁路缓存）模式：读操作先查缓存、 miss 后查库回填；写操作必须先更新数据库，再删除缓存（而不是更新缓存）。极端并发下若担心旧值回填，可以采用延迟双删，但第二次删除不应依赖固定 500 毫秒睡眠，推荐订阅数据库 Binlog 异步删除缓存。Redis 实例的内存淘汰策略 <code>maxmemory-policy</code> 对纯缓存场景推荐 <code>allkeys-lru</code>，淘汰最久未使用的 Key 给新热点让位。</p>
+</div>
+<div class="page">
+  <h2>九、大 Key、热 Key 与持久化刷盘</h2>
+  <p>大 Key 的判定阈值为：String 类型单个值大于 10KB，或 Hash、List、Set、ZSet 单个集合元素个数超过 5000 个。删除大 Key 必须使用异步命令 <code>UNLINK</code>，不能用同步命令 <code>DEL</code>——DEL 会阻塞 Redis 单线程主线程，一个 500MB 的 Key 删除可能让实例卡顿数百毫秒。线上可用 <code>redis-cli --bigkeys</code> 定期扫描，用 <code>MEMORY USAGE</code> 查看具体字节占用。</p>
+  <p>热 Key 通常指单 Key 访问 QPS 超过 5 万或导致单分片网卡流量严重倾斜的 Key，治理手段是本地缓存与 Key 拆分子分片。持久化方面，RDB 快照用于全量备份与快速重启，AOF 日志开启 <code>appendfsync everysec</code>（每秒刷盘一次），该策略最多丢失 1 秒内的写入数据。主库磁盘 IO 繁忙时，应优先检查是否同时在做 RDB fork 与 AOF 重写，必要时把 RDB 持久化放到从库执行。</p>
+</div>
+<div class="page">
+  <h2>十、备份策略、RPO 与恢复演练</h2>
+  <p>数据库全量备份统一在每日凌晨 02:00 至 04:00 业务低峰期执行，增量恢复依赖 Binlog 实时归档到对象存储。备份保留周期执行「7-4-12」策略：每日备份保留 7 天、每周备份保留 4 周、每月备份保留 12 个月。用于合规审计的跨机房异地备份副本保留不少于 180 天，且必须与生产账号隔离权限，防止勒索软件连带加密备份桶。</p>
+  <p>容灾指标以 RPO（数据丢失容忍窗口）和 RTO（业务恢复目标时间）衡量。核心交易库的恢复目标为 RPO 不超过 5 分钟、RTO 不超过 30 分钟；非核心报表库允许 RPO 放宽到 24 小时。注意这里的 5 分钟与 30 分钟衡量的是数据恢复能力，与故障响应值班时限不是同一概念。制度要求每季度至少组织一次真实恢复演练，在隔离环境用最近的全量备份加 Binlog 重放到指定时间点，验证备份文件确实可用，演练记录归档留存。</p>
+</div>
+</body>
+</html>
