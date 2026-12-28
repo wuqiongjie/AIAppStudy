@@ -1,0 +1,248 @@
+[
+  {
+    "id": "M01",
+    "name": "文档指代与指标承接",
+    "turns": [
+      {
+        "question": "《前端发布与故障处置手册》里 CDN 缓存 TTL 定为多少秒？",
+        "expect": "answer",
+        "category": "scoped",
+        "keywords": ["300"],
+        "preferredDocId": "sample-deploy-runbook"
+      },
+      {
+        "question": "它里面 OPTIONS 预检超时设为多少秒？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["600"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      },
+      {
+        "question": "这份文档有多少页？比另外两份文档合计多或少多少页？",
+        "expect": "answer",
+        "category": "numeric_compare",
+        "keywords": ["4", "14", "10"],
+        "expectedNumbers": [10],
+        "requiresRewrite": true
+      }
+    ]
+  },
+  {
+    "id": "M02",
+    "name": "数值结论承接",
+    "turns": [
+      {
+        "question": "三份已入库文档中，分块数最多的是哪份？",
+        "expect": "answer",
+        "category": "numeric_compare",
+        "keywords": ["sample-db-cache-ops", "20"],
+        "expectedNumbers": [20]
+      },
+      {
+        "question": "它比最少的多多少个分块？",
+        "expect": "answer",
+        "category": "numeric_compare",
+        "keywords": ["15"],
+        "expectedNumbers": [15],
+        "requiresRewrite": true
+      }
+    ]
+  },
+  {
+    "id": "M03",
+    "name": "拒答立场保持",
+    "turns": [
+      {
+        "question": "公司年会几点开始，在哪里举办？",
+        "expect": "refuse",
+        "category": "out_of_scope"
+      },
+      {
+        "question": "那它具体在哪天？",
+        "expect": "refuse",
+        "category": "out_of_scope",
+        "requiresRewrite": true
+      }
+    ]
+  },
+  {
+    "id": "M04",
+    "name": "省略主语与参数追问",
+    "turns": [
+      {
+        "question": "中文分块的大小和重叠一般取多少比较合适？",
+        "expect": "answer",
+        "category": "single_doc",
+        "keywords": ["200", "500"],
+        "preferredDocId": "sample-rag-handbook"
+      },
+      {
+        "question": "重叠比例按块长的多少算？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["10%", "20%"],
+        "preferredDocId": "sample-rag-handbook",
+        "requiresRewrite": true
+      }
+    ]
+  },
+  {
+    "id": "M05",
+    "name": "跨文档后者指代",
+    "turns": [
+      {
+        "question": "中文分块重叠的建议和 P1 故障响应时限分别出自哪份文档的哪一页？",
+        "expect": "answer",
+        "category": "cross_doc",
+        "keywords": ["sample-rag-handbook#P3", "sample-deploy-runbook#P4"]
+      },
+      {
+        "question": "后者的止损时限是多少分钟？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["30"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      }
+    ]
+  },
+  {
+    "id": "M06",
+    "name": "历史承接下的拼接陷阱",
+    "turns": [
+      {
+        "question": "Redis 缓存雪崩的 TTL 随机化基础时间是多少秒？",
+        "expect": "answer",
+        "category": "single_doc",
+        "keywords": ["3600"],
+        "preferredDocId": "sample-db-cache-ops"
+      },
+      {
+        "question": "那么按发布手册的灰度档位，雪崩时该用哪一档？",
+        "expect": "refuse",
+        "category": "cross_trap",
+        "requiresRewrite": true
+      }
+    ]
+  },
+  {
+    "id": "M07",
+    "name": "长链指代与历史压缩",
+    "turns": [
+      {
+        "question": "《前端发布与故障处置手册》健康检查多久探测一次？",
+        "expect": "answer",
+        "category": "scoped",
+        "keywords": ["20"],
+        "preferredDocId": "sample-deploy-runbook"
+      },
+      {
+        "question": "连续失败几次触发自动回滚？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["3"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      },
+      {
+        "question": "手动回滚的响应窗口是多少分钟？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["15"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      },
+      {
+        "question": "它保留最近多少个可回滚版本？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["10"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      }
+    ]
+  },
+  {
+    "id": "M08",
+    "name": "自包含话题切换",
+    "turns": [
+      {
+        "question": "P1 级故障要求几分钟内响应？",
+        "expect": "answer",
+        "category": "single_doc",
+        "keywords": ["5"],
+        "preferredDocId": "sample-deploy-runbook"
+      },
+      {
+        "question": "MySQL 慢查询日志的 long_query_time 默认建议设为多少秒？",
+        "expect": "answer",
+        "category": "single_doc",
+        "keywords": ["1.0"],
+        "preferredDocId": "sample-db-cache-ops",
+        "expectNoRewrite": true
+      }
+    ]
+  },
+  {
+    "id": "M09",
+    "name": "压缩后长链指代",
+    "turns": [
+      {
+        "question": "《前端发布与故障处置手册》标准发布依次经过哪五个阶段？",
+        "expect": "answer",
+        "category": "scoped",
+        "keywords": ["提交构建", "预发验证", "灰度放量", "全量发布", "发布后观察"],
+        "preferredDocId": "sample-deploy-runbook"
+      },
+      {
+        "question": "灰度按哪三档递进？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["5%", "25%", "100%"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      },
+      {
+        "question": "每一档至少观察多少分钟？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["10"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      },
+      {
+        "question": "禁止周五几点之后发起生产发布？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["16:00"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      },
+      {
+        "question": "健康检查每多少秒探测一次？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["20"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      },
+      {
+        "question": "连续失败几次触发自动回滚？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["3"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      },
+      {
+        "question": "它保留最近多少个可回滚版本？",
+        "expect": "answer",
+        "category": "coreference",
+        "keywords": ["10"],
+        "preferredDocId": "sample-deploy-runbook",
+        "requiresRewrite": true
+      }
+    ]
+  }
+]

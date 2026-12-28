@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 860" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="680" height="860" fill="#ffffff"/>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2329">W5 Day3：会话记忆、显式状态机与工具失败恢复（项目④）</text>
+  <text x="340" y="52" text-anchor="middle" font-size="12" fill="#8f959e">记忆只服务指代消解，不充当证据；状态机显式化每一步；工具失败按错误类别分层恢复</text>
+
+  <!-- 1 入口 -->
+  <rect x="40" y="68" width="600" height="66" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="58" y="90" font-size="12" font-weight="600" fill="#2455c7">① POST /api/agent/run | /api/agent/stream · 会话入口</text>
+  <text x="58" y="110" font-size="10.5" fill="#1f2329">Bearer 鉴权 → 配额 → sessionId 归一化（clientId__sessionId）→ 读取 SessionState</text>
+  <text x="58" y="127" font-size="9.5" fill="#646a73">GET/POST/DELETE /api/agent/sessions 管理会话；故障注入仅在 AGENT_ENABLE_FAULT_INJECT=1 时开启</text>
+
+  <line x1="340" y1="134" x2="340" y2="158" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 2 显式状态机 -->
+  <rect x="40" y="160" width="600" height="146" rx="10" fill="#fafbff" stroke="#c8d9ff" stroke-width="1"/>
+  <text x="58" y="182" font-size="12" font-weight="600" fill="#2455c7">② 显式状态机（对照 LangGraph StateGraph 的节点与条件边）</text>
+  <rect x="58" y="196" width="104" height="34" rx="6" fill="#ffffff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="110" y="211" text-anchor="middle" font-size="10" font-weight="600" fill="#1f2329">LOAD_TOOLS</text>
+  <text x="110" y="224" text-anchor="middle" font-size="8.5" fill="#646a73">契约唯一真源</text>
+  <line x1="162" y1="213" x2="180" y2="213" stroke="#8f959e" stroke-width="1.1" marker-end="url(#arrow)"/>
+  <rect x="182" y="196" width="114" height="34" rx="6" fill="#ffffff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="239" y="211" text-anchor="middle" font-size="10" font-weight="600" fill="#1f2329">REWRITE_QUERY</text>
+  <text x="239" y="224" text-anchor="middle" font-size="8.5" fill="#646a73">记忆 + 改写路由</text>
+  <line x1="296" y1="213" x2="314" y2="213" stroke="#8f959e" stroke-width="1.1" marker-end="url(#arrow)"/>
+  <rect x="316" y="196" width="88" height="34" rx="6" fill="#ffffff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="360" y="211" text-anchor="middle" font-size="10" font-weight="600" fill="#1f2329">DECIDE</text>
+  <text x="360" y="224" text-anchor="middle" font-size="8.5" fill="#646a73">流式模型决策</text>
+  <line x1="404" y1="213" x2="422" y2="213" stroke="#8f959e" stroke-width="1.1" marker-end="url(#arrow)"/>
+  <rect x="424" y="196" width="100" height="34" rx="6" fill="#ffffff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="474" y="211" text-anchor="middle" font-size="10" font-weight="600" fill="#1f2329">EXECUTE_TOOLS</text>
+  <text x="474" y="224" text-anchor="middle" font-size="8.5" fill="#646a73">重复指纹守卫</text>
+  <line x1="524" y1="213" x2="542" y2="213" stroke="#8f959e" stroke-width="1.1" marker-end="url(#arrow)"/>
+  <rect x="544" y="196" width="78" height="34" rx="6" fill="#ffffff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="583" y="211" text-anchor="middle" font-size="10" font-weight="600" fill="#1f2329">RECOVER</text>
+  <text x="583" y="224" text-anchor="middle" font-size="8.5" fill="#646a73">恢复评估</text>
+  <path d="M583 230 L583 246 L360 246 L360 232" fill="none" stroke="#3370ff" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="430" y="258" font-size="8.5" fill="#2455c7">有可恢复错误 / 继续下一步 → DECIDE</text>
+  <rect x="58" y="268" width="140" height="28" rx="6" fill="#e8f5f0" stroke="#007a54" stroke-width="0.7"/>
+  <text x="128" y="286" text-anchor="middle" font-size="10" font-weight="600" fill="#007a54">FINALIZE · 写回会话</text>
+  <rect x="210" y="268" width="140" height="28" rx="6" fill="#fdecec" stroke="#d93026" stroke-width="0.7"/>
+  <text x="280" y="286" text-anchor="middle" font-size="10" font-weight="600" fill="#d93026">ABORT · 中止/致命错</text>
+  <text x="370" y="286" font-size="9" fill="#646a73">每次流转 emit state 事件，前端渲染状态条</text>
+
+  <line x1="340" y1="306" x2="340" y2="330" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 3 会话记忆 -->
+  <rect x="40" y="332" width="600" height="168" rx="10" fill="#ffffff" stroke="#e5e6eb" stroke-width="0.9"/>
+  <text x="58" y="354" font-size="12" font-weight="600" fill="#1f2329">③ 会话记忆：确定性压缩 + 路由式指代消解</text>
+  <rect x="58" y="366" width="278" height="120" rx="7" fill="#f7f8fa" stroke="#e5e6eb" stroke-width="0.7"/>
+  <text x="70" y="385" font-size="10.5" font-weight="600" fill="#1f2329">结构化历史压缩（无模型摘要）</text>
+  <text x="70" y="403" font-size="9.5" fill="#646a73">触发：原始轮次 &gt; 6 或字符数 ≥ 1800</text>
+  <text x="70" y="420" font-size="9.5" fill="#646a73">折叠旧轮次为「已确认事实 / 已拒答 /</text>
+  <text x="70" y="435" font-size="9.5" fill="#646a73">历史问题线索 / 已涉及文档」四段</text>
+  <text x="70" y="452" font-size="9.5" fill="#646a73">仅保留最近 2 轮原文，摘要上限 1000 字</text>
+  <text x="70" y="470" font-size="9.5" fill="#d97706">摘要仅供消解，不注入回答上下文作证据</text>
+  <rect x="348" y="366" width="274" height="120" rx="7" fill="#f7f8fa" stroke="#e5e6eb" stroke-width="0.7"/>
+  <text x="360" y="385" font-size="10.5" font-weight="600" fill="#1f2329">路由式 Query Rewrite + 安全校验</text>
+  <text x="360" y="403" font-size="9.5" fill="#646a73">仅命中指代/省略标记且有历史时调用</text>
+  <text x="360" y="420" font-size="9.5" fill="#646a73">输出 {"rewritten","resolved","usedHistory"}</text>
+  <text x="360" y="437" font-size="9.5" fill="#646a73">校验：禁止新数字、新 [docId#P页] 引用</text>
+  <text x="360" y="454" font-size="9.5" fill="#646a73">改写失败 / JSON 非法 → 回退原问题</text>
+  <text x="360" y="471" font-size="9.5" fill="#007a54">改写 token 计入 run.usage 统一记账</text>
+
+  <line x1="340" y1="500" x2="340" y2="524" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 4 恢复策略 -->
+  <rect x="40" y="526" width="600" height="176" rx="10" fill="#fffdf7" stroke="#f0d9a8" stroke-width="1"/>
+  <text x="58" y="548" font-size="12" font-weight="600" fill="#b45309">④ 工具失败恢复：分类 → 有界动作 → 轨迹可观测</text>
+  <rect x="58" y="560" width="136" height="126" rx="7" fill="#ffffff" stroke="#e5e6eb" stroke-width="0.7"/>
+  <text x="70" y="579" font-size="10" font-weight="600" fill="#1f2329">transient</text>
+  <text x="70" y="596" font-size="9" fill="#646a73">5xx / 不可达 / 超时</text>
+  <text x="70" y="614" font-size="9" fill="#007a54">→ retry_transient</text>
+  <text x="70" y="630" font-size="9" fill="#646a73">退避 300ms 重试 1 次</text>
+  <text x="70" y="646" font-size="9" fill="#646a73">记录 attempts / recovered</text>
+  <text x="70" y="664" font-size="9" fill="#d97706">仍失败 → 不可恢复</text>
+  <rect x="204" y="560" width="136" height="126" rx="7" fill="#ffffff" stroke="#e5e6eb" stroke-width="0.7"/>
+  <text x="216" y="579" font-size="10" font-weight="600" fill="#1f2329">retryable_param</text>
+  <text x="216" y="596" font-size="9" fill="#646a73">400 / 非法 metric/docIds</text>
+  <text x="216" y="614" font-size="9" fill="#007a54">→ self_correct_param</text>
+  <text x="216" y="630" font-size="9" fill="#646a73">role=tool 回填模型改参</text>
+  <text x="216" y="646" font-size="9" fill="#646a73">同工具上限 2 次</text>
+  <text x="216" y="664" font-size="9" fill="#d97706">超限 → degrade 停重试</text>
+  <rect x="350" y="560" width="136" height="126" rx="7" fill="#ffffff" stroke="#e5e6eb" stroke-width="0.7"/>
+  <text x="362" y="579" font-size="10" font-weight="600" fill="#1f2329">fatal / guard</text>
+  <text x="362" y="596" font-size="9" fill="#646a73">401 / 未知工具 / 重复调用</text>
+  <text x="362" y="614" font-size="9" fill="#d93026">→ none / circuit_open</text>
+  <text x="362" y="630" font-size="9" fill="#646a73">连续 3 次失败熔断 30s</text>
+  <text x="362" y="646" font-size="9" fill="#646a73">熔断期直接降级返回</text>
+  <text x="362" y="664" font-size="9" fill="#646a73">不继续打上游服务</text>
+  <rect x="496" y="560" width="126" height="126" rx="7" fill="#f7f8fa" stroke="#3370ff" stroke-width="0.7"/>
+  <text x="508" y="579" font-size="10" font-weight="600" fill="#2455c7">SSE 可观测</text>
+  <text x="508" y="598" font-size="9" fill="#646a73">state / memory /</text>
+  <text x="508" y="613" font-size="9" fill="#646a73">recovery 三类新事件</text>
+  <text x="508" y="631" font-size="9" fill="#646a73">tool_result 携带</text>
+  <text x="508" y="646" font-size="9" fill="#646a73">attempts / recoveryAction</text>
+  <text x="508" y="664" font-size="9" fill="#646a73">前端实时徽标展示</text>
+
+  <line x1="340" y1="702" x2="340" y2="726" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 5 评测 -->
+  <rect x="40" y="728" width="600" height="112" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="58" y="750" font-size="12" font-weight="600" fill="#2455c7">⑤ 8 场景 / 19 轮多轮对照评测（唯一变量：是否注入 SessionState）</text>
+  <text x="58" y="770" font-size="10" fill="#1f2329">stateless：每轮独立提问 → 测「无记忆基线」；memory：会话记忆 + 路由改写 → 测「跨轮承接能力」</text>
+  <text x="58" y="789" font-size="10" fill="#1f2329">维度：轮次正确率、场景全通过率、必改写命中率、自包含不改写尊重率、压缩场景数、改写 token 成本</text>
+  <text x="58" y="808" font-size="9.5" fill="#646a73">路由式改写避免对自包含问题浪费调用；记忆把历史约束转成自包含检索问题，而不是把历史答案塞进证据上下文</text>
+  <text x="58" y="826" font-size="9.5" fill="#646a73">已知边界：内存态会话与配额、改写模型可用性、压缩摘要的信息损失、单机故障注入开关不可用于生产</text>
+</svg>

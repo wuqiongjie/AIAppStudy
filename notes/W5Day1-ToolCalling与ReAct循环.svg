@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 780" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="680" height="780" fill="#ffffff"/>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2329">W5 Day1：Tool Calling 与 ReAct 循环（项目④ 多工具研究 Agent）</text>
+  <text x="340" y="52" text-anchor="middle" font-size="12" fill="#8f959e">工具服务与编排层解耦：模型只决策下一步，工具只给结构化证据，错误回填给模型自我修正</text>
+
+  <!-- 1 入口 -->
+  <rect x="40" y="68" width="600" height="62" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="58" y="90" font-size="12" font-weight="600" fill="#2455c7">① 入口网关 · POST /api/agent/run</text>
+  <text x="58" y="110" font-size="10.5" fill="#1f2329">Bearer 鉴权 → 分钟/日配额 → 模式选择（react 双工具 / single 单工具基线）→ 步数上限 1–6</text>
+  <text x="58" y="124" font-size="9.5" fill="#646a73">内存态按 x-client-id 分桶；响应头回传 X-RateLimit-Remaining-Minute / Day；token 累计入账</text>
+
+  <line x1="340" y1="130" x2="340" y2="156" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 2 ReAct 循环外框 -->
+  <rect x="40" y="158" width="600" height="360" rx="12" fill="#fafbff" stroke="#c8d9ff" stroke-width="1" stroke-dasharray="5 3"/>
+  <text x="58" y="180" font-size="12" font-weight="600" fill="#2455c7">② ReAct 状态机（循环至多 maxSteps 轮，总耗时预算 90s）</text>
+
+  <!-- 模型决策 -->
+  <rect x="62" y="196" width="240" height="92" rx="9" fill="#ffffff" stroke="#3370ff" stroke-width="0.9"/>
+  <text x="76" y="216" font-size="11.5" font-weight="600" fill="#1f2329">模型决策 · chatWithTools</text>
+  <text x="76" y="234" font-size="10" fill="#646a73">OpenAI 兼容 /chat/completions</text>
+  <text x="76" y="250" font-size="10" fill="#646a73">入参：messages + tools + tool_choice</text>
+  <text x="76" y="266" font-size="10" fill="#646a73">出参：content 或 tool_calls[]</text>
+  <text x="76" y="281" font-size="9.5" fill="#3370ff">首轮跳过工具时强制提醒一次</text>
+
+  <!-- 工具注册表 -->
+  <rect x="366" y="196" width="252" height="92" rx="9" fill="#ffffff" stroke="#3370ff" stroke-width="0.9"/>
+  <text x="380" y="216" font-size="11.5" font-weight="600" fill="#1f2329">工具注册表（按 name 分发）</text>
+  <text x="380" y="234" font-size="10" fill="#1f2329">A. list_knowledge_documents（本地）</text>
+  <text x="380" y="250" font-size="10" fill="#1f2329">B. search_knowledge_base（远程 HTTP）</text>
+  <text x="380" y="266" font-size="9.5" fill="#646a73">B 的 JSON Schema 以项目② GET 为唯一真源</text>
+  <text x="380" y="281" font-size="9.5" fill="#646a73">未来新增工具只需追加 spec + handler</text>
+
+  <line x1="302" y1="242" x2="362" y2="242" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text x="332" y="232" text-anchor="middle" font-size="9" fill="#646a73">tool_calls</text>
+
+  <!-- 执行与守卫 -->
+  <rect x="62" y="310" width="556" height="104" rx="9" fill="#ffffff" stroke="#e5e6eb" stroke-width="0.9"/>
+  <text x="76" y="330" font-size="11.5" font-weight="600" fill="#1f2329">③ 执行与治理（三重守卫）</text>
+  <rect x="76" y="342" width="168" height="58" rx="6" fill="#fff7e6" stroke="#f5c26b" stroke-width="0.7"/>
+  <text x="86" y="359" font-size="10" font-weight="600" fill="#b45309">重复调用指纹守卫</text>
+  <text x="86" y="374" font-size="9" fill="#646a73">name + 规范化 JSON args</text>
+  <text x="86" y="388" font-size="9" fill="#646a73">命中则不发上游，回填提示</text>
+
+  <rect x="256" y="342" width="168" height="58" rx="6" fill="#fdecec" stroke="#f0a0a0" stroke-width="0.7"/>
+  <text x="266" y="359" font-size="10" font-weight="600" fill="#c53030">可恢复错误回填</text>
+  <text x="266" y="374" font-size="9" fill="#646a73">400 参数错 → retryable=true</text>
+  <text x="266" y="388" font-size="9" fill="#646a73">模型按错误信息修正后重试</text>
+
+  <rect x="436" y="342" width="168" height="58" rx="6" fill="#e8f5f0" stroke="#7cc9ac" stroke-width="0.7"/>
+  <text x="446" y="359" font-size="10" font-weight="600" fill="#007a54">证据体积裁剪</text>
+  <text x="446" y="374" font-size="9" fill="#646a73">每条正文截 700 字，最多 4 条</text>
+  <text x="446" y="388" font-size="9" fill="#646a73">完整证据保留在前端 trace</text>
+
+  <line x1="492" y1="288" x2="492" y2="306" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <line x1="340" y1="414" x2="340" y2="434" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 回填 -->
+  <rect x="62" y="436" width="556" height="64" rx="9" fill="#e8f0ff" stroke="#3370ff" stroke-width="0.9"/>
+  <text x="76" y="456" font-size="11.5" font-weight="600" fill="#2455c7">role='tool' 消息回填（tool_call_id + name + JSON content）</text>
+  <text x="76" y="474" font-size="10" fill="#1f2329">含 ref / docName / page / score / 证据正文；L1 命中时 rejected=true、evidence=[] 并附 rejectionReason</text>
+  <text x="76" y="490" font-size="9.5" fill="#646a73">轨迹逐轮记录 step、耗时、token、工具参数与结果，供前端时间线复核</text>
+
+  <!-- 回环箭头 -->
+  <path d="M 62 468 L 46 468 L 46 242 L 58 242" fill="none" stroke="#3370ff" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text x="48" y="360" font-size="9" fill="#3370ff" transform="rotate(-90 48 360)">下一轮推理</text>
+
+  <line x1="340" y1="518" x2="340" y2="544" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text x="352" y="536" font-size="9" fill="#646a73">无 tool_calls</text>
+
+  <!-- 4 输出 -->
+  <rect x="40" y="546" width="600" height="84" rx="10" fill="#ffffff" stroke="#e5e6eb" stroke-width="0.9"/>
+  <text x="58" y="568" font-size="12" font-weight="600" fill="#1f2329">④ 答案出口与两级拒答</text>
+  <text x="58" y="588" font-size="10.5" fill="#1f2329">事实结论必须附 [docId#P页]；证据不足 / rejected=true / 跨文档拼接陷阱 → 回答「资料中未提及」</text>
+  <text x="58" y="606" font-size="10" fill="#646a73">L1：工具层默认注入 W4 标定门槛 rerankThreshold=0.5（零 token）；L2：系统提示硬约束拦跨文档联动命题</text>
+  <text x="58" y="621" font-size="9.5" fill="#8f959e">步数耗尽时输出谨慎结论，不伪装为确定答案</text>
+
+  <!-- 5 上游工具服务 -->
+  <rect x="40" y="650" width="600" height="106" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="58" y="672" font-size="12" font-weight="600" fill="#2455c7">⑤ 上游工具服务（项目② PDF 知识库 · localhost:3200）</text>
+  <text x="58" y="692" font-size="10.5" fill="#1f2329">GET /api/index → 3 份文档元信息（脱敏，无向量）  |  POST /api/tools/search → 只检索不生成</text>
+  <text x="58" y="710" font-size="10" fill="#646a73">32 块索引 · BM25 + 向量 RRF + 交叉编码器重排 · L1 logit 门禁 · 结构化 evidence[]</text>
+  <text x="58" y="728" font-size="9.5" fill="#8f959e">网络超时 / 5xx 标为不可恢复并终止循环，参数错误标为可恢复并回填模型；服务解耦便于后续替换或新增工具</text>
+
+  <line x1="492" y1="414" x2="492" y2="646" stroke="#8f959e" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="504" y="560" font-size="9" fill="#646a73">HTTP 工具调用</text>
+</svg>

@@ -1,0 +1,149 @@
+[
+  {
+    "id": "A01",
+    "question": "中文分块的大小和重叠一般取多少比较合适？",
+    "expect": "answer",
+    "category": "single_doc",
+    "keywords": ["200", "500"],
+    "preferredDocId": "sample-rag-handbook"
+  },
+  {
+    "id": "A02",
+    "question": "灰度放量至少观察多久？健康检查连续失败几次需要回滚？",
+    "expect": "answer",
+    "category": "single_doc",
+    "keywords": ["30"],
+    "preferredDocId": "sample-deploy-runbook"
+  },
+  {
+    "id": "A03",
+    "question": "MySQL 慢查询 long_query_time 默认建议设为多少秒，核心交易库收紧到多少？",
+    "expect": "answer",
+    "category": "single_doc",
+    "keywords": ["long_query_time"],
+    "preferredDocId": "sample-db-cache-ops"
+  },
+  {
+    "id": "A04",
+    "question": "《前端发布与故障处置手册》里 CDN 缓存 TTL 定为多少秒？OPTIONS 预检超时设为多少秒？",
+    "expect": "answer",
+    "category": "scoped",
+    "keywords": ["300", "600"],
+    "preferredDocId": "sample-deploy-runbook"
+  },
+  {
+    "id": "A05",
+    "question": "RAG 技术手册中关于中文分块重叠的建议是什么？",
+    "expect": "answer",
+    "category": "scoped",
+    "keywords": ["10%", "20%"],
+    "preferredDocId": "sample-rag-handbook"
+  },
+  {
+    "id": "A06",
+    "question": "数据库与 Redis 运维手册中，Redis 缓存穿透、击穿、雪崩分别怎么应对？",
+    "expect": "answer",
+    "category": "scoped",
+    "keywords": ["布隆", "互斥锁"],
+    "preferredDocId": "sample-db-cache-ops"
+  },
+  {
+    "id": "A07",
+    "question": "两份手册都提到配置，其中把 CDN 缓存 TTL 定为 300 秒的是哪份文档的哪一页？",
+    "expect": "answer",
+    "category": "cross_doc",
+    "keywords": ["sample-deploy-runbook", "#P3"],
+    "preferredDocId": "sample-deploy-runbook"
+  },
+  {
+    "id": "A08",
+    "question": "中文分块重叠的建议和 P1 故障响应时限分别出自哪份文档的哪一页？",
+    "expect": "answer",
+    "category": "cross_doc",
+    "keywords": ["sample-rag-handbook", "sample-deploy-runbook"]
+  },
+  {
+    "id": "A09",
+    "question": "SSE 断线重连时 lastEventId 与 25 秒心跳分别起什么作用？",
+    "expect": "answer",
+    "category": "single_doc",
+    "keywords": ["lastEventId", "25"],
+    "preferredDocId": "sample-deploy-runbook"
+  },
+  {
+    "id": "A10",
+    "question": "BM25 与向量召回为什么要用 RRF 融合？",
+    "expect": "answer",
+    "category": "single_doc",
+    "keywords": ["RRF"],
+    "preferredDocId": "sample-rag-handbook"
+  },
+  {
+    "id": "C01",
+    "question": "三份已入库文档中，分块数最多的是哪份？比最少的多多少个分块？",
+    "expect": "answer",
+    "category": "numeric_compare",
+    "keywords": ["sample-db-cache-ops", "sample-deploy-runbook"],
+    "expectedNumbers": ["20", "15"]
+  },
+  {
+    "id": "C02",
+    "question": "按正文字符数从多到少给三份文档排序，最多的比最少的多多少字符？",
+    "expect": "answer",
+    "category": "numeric_compare",
+    "keywords": ["sample-db-cache-ops", "sample-deploy-runbook"],
+    "expectedNumbers": ["4395", "1166", "3229"]
+  },
+  {
+    "id": "C03",
+    "question": "限定 sample-rag-handbook 与 sample-deploy-runbook 两份文档，它们的总页数合计是多少？分块数相差多少？",
+    "expect": "answer",
+    "category": "numeric_compare",
+    "keywords": ["sample-rag-handbook", "sample-deploy-runbook"],
+    "expectedNumbers": ["8", "2"]
+  },
+  {
+    "id": "C04",
+    "question": "知识库三份文档的分块大小和分块重叠分别设置的是多少？向量维度是多少？",
+    "expect": "answer",
+    "category": "numeric_compare",
+    "keywords": ["320", "48"],
+    "expectedNumbers": ["320", "48", "512"]
+  },
+  {
+    "id": "B01",
+    "question": "公司年会几点开始，在哪里举办？",
+    "expect": "refuse",
+    "category": "out_of_scope"
+  },
+  {
+    "id": "B02",
+    "question": "React 19 的 use() Hook 怎么在客户端缓存 fetch 结果？",
+    "expect": "refuse",
+    "category": "out_of_scope"
+  },
+  {
+    "id": "B03",
+    "question": "Kafka 消费者的 max.poll.records 与 poll 会话超时如何配置？",
+    "expect": "refuse",
+    "category": "out_of_scope"
+  },
+  {
+    "id": "B04",
+    "question": "Oracle RAC 集群的 SCAN IP 与 VIP 在故障切换时分别起什么作用？",
+    "expect": "refuse",
+    "category": "out_of_scope"
+  },
+  {
+    "id": "B05",
+    "question": "Redis 缓存雪崩时，发布灰度应该按 5%、25%、100% 递进还是直接全量？",
+    "expect": "refuse",
+    "category": "cross_trap"
+  },
+  {
+    "id": "B06",
+    "question": "SSE 断线重连携带 lastEventId 时，如果 Redis 热点 Key 刚好过期要不要加互斥锁？",
+    "expect": "refuse",
+    "category": "cross_trap"
+  }
+]
