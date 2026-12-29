@@ -83,6 +83,20 @@ export type AuthResult =
   | { ok: true; clientId: string; quota: QuotaState }
   | { ok: false; status: 401 | 429; error: string; quota?: QuotaState }
 
+/** 只读鉴权（查看检查点、提交审批决策等管理操作不消耗运行配额，但仍校验 Bearer Key） */
+export function authorizeRequest(request: Request): { ok: true; clientId: string } | { ok: false; status: 401; error: string } {
+  const cfg = agentConfig()
+  const auth = request.headers.get('authorization') ?? ''
+  const clientId = (request.headers.get('x-client-id') ?? '').trim() || (cfg.apiKey ? 'key-client' : 'local-demo')
+  if (cfg.apiKey) {
+    const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
+    if (token !== cfg.apiKey) {
+      return { ok: false, status: 401, error: '未授权：请提供正确的 Authorization: Bearer <AGENT_API_KEY>' }
+    }
+  }
+  return { ok: true, clientId }
+}
+
 export function authorizeAndConsume(request: Request): AuthResult {
   const cfg = agentConfig()
   const now = Date.now()

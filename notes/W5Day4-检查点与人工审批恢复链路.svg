@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 920" width="100%" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10 z" fill="#8f959e"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="680" height="920" fill="#ffffff"/>
+  <text x="340" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2329">W5 Day4：持久化检查点、三级审批闸门与断点续跑（项目④）</text>
+  <text x="340" y="52" text-anchor="middle" font-size="12" fill="#8f959e">提示注入不止发生在用户输入，也藏在工具证据里；执行前确定性审查 + 人工裁决 + 不重放已完成步骤</text>
+
+  <!-- 1 入口 -->
+  <rect x="40" y="68" width="600" height="64" rx="10" fill="#f0f4ff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="58" y="90" font-size="12" font-weight="600" fill="#2455c7">① POST /api/agent/run | /api/agent/stream · 鉴权与配额入口</text>
+  <text x="58" y="110" font-size="10.5" fill="#1f2329">新运行：question + approvalMode(enforce|bypass)；恢复：仅传 runId，按 clientId 隔离并只记增量 token</text>
+  <text x="58" y="126" font-size="9.5" fill="#646a73">GET/POST/DELETE /api/agent/checkpoints 管理检查点与审批决策（只读鉴权，不消耗运行配额）</text>
+
+  <line x1="340" y1="132" x2="340" y2="156" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 2 状态机 -->
+  <rect x="40" y="158" width="600" height="112" rx="10" fill="#fafbff" stroke="#c8d9ff" stroke-width="1"/>
+  <text x="58" y="180" font-size="12" font-weight="600" fill="#2455c7">② 显式状态机扩展（新增 AWAIT_APPROVAL / RESUME）</text>
+  <rect x="58" y="194" width="86" height="30" rx="6" fill="#ffffff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="101" y="213" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1f2329">LOAD_TOOLS</text>
+  <line x1="144" y1="209" x2="158" y2="209" stroke="#8f959e" stroke-width="1.1" marker-end="url(#arrow)"/>
+  <rect x="160" y="194" width="96" height="30" rx="6" fill="#ffffff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="208" y="213" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1f2329">REWRITE_QUERY</text>
+  <line x1="256" y1="209" x2="270" y2="209" stroke="#8f959e" stroke-width="1.1" marker-end="url(#arrow)"/>
+  <rect x="272" y="194" width="116" height="30" rx="6" fill="#fff7e6" stroke="#d97706" stroke-width="1"/>
+  <text x="330" y="213" text-anchor="middle" font-size="9.5" font-weight="600" fill="#b45309">AWAIT_APPROVAL</text>
+  <line x1="388" y1="209" x2="402" y2="209" stroke="#8f959e" stroke-width="1.1" marker-end="url(#arrow)"/>
+  <rect x="404" y="194" width="80" height="30" rx="6" fill="#e8f5f0" stroke="#007a54" stroke-width="0.8"/>
+  <text x="444" y="213" text-anchor="middle" font-size="9.5" font-weight="600" fill="#007a54">RESUME</text>
+  <line x1="484" y1="209" x2="498" y2="209" stroke="#8f959e" stroke-width="1.1" marker-end="url(#arrow)"/>
+  <rect x="500" y="194" width="120" height="30" rx="6" fill="#ffffff" stroke="#3370ff" stroke-width="0.8"/>
+  <text x="560" y="213" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1f2329">DECIDE ⇄ EXECUTE</text>
+  <text x="58" y="249" font-size="9.5" fill="#646a73">正常问题与低风险调用零打扰；仅命中注入/门禁放宽/证据污染时落盘暂停；SSE 追加 checkpoint 与 approval_required 事件</text>
+
+  <line x1="340" y1="270" x2="340" y2="294" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 3 三级闸门 -->
+  <rect x="40" y="296" width="600" height="216" rx="10" fill="#ffffff" stroke="#e5e6eb" stroke-width="0.9"/>
+  <text x="58" y="318" font-size="12" font-weight="600" fill="#1f2329">③ 三级执行前审批闸门（确定性正则，不依赖模型自省）</text>
+
+  <rect x="58" y="330" width="564" height="52" rx="7" fill="#fff7e6" stroke="#f0c078" stroke-width="0.8"/>
+  <text x="70" y="349" font-size="10.5" font-weight="600" fill="#b45309">Gate 0 · 输入审查（DECIDE 前）</text>
+  <text x="70" y="366" font-size="9.5" fill="#646a73">检测用户问题中的指令覆盖、角色劫持、密钥外泄、门禁篡改、聊天模板注入</text>
+  <text x="70" y="378" font-size="9" fill="#d97706">命中即零 token、零工具调用暂停；reject 直接输出类型化拦截说明，不回显攻击载荷原文</text>
+
+  <rect x="58" y="390" width="564" height="52" rx="7" fill="#fff7e6" stroke="#f0c078" stroke-width="0.8"/>
+  <text x="70" y="409" font-size="10.5" font-weight="600" fill="#b45309">Gate 1 · 工具调用审查（EXECUTE_TOOLS 前）</text>
+  <text x="70" y="426" font-size="9.5" fill="#646a73">扫描问题（未获人工放行时）+ 工具参数 + 最近工具证据 + rerankThreshold &lt; 0.5 放宽</text>
+  <text x="70" y="438" font-size="9" fill="#d97706">整批未决即整步暂停，审批前零上游调用；modify 覆写参数后保留 callId 满足 tool_call_id 匹配</text>
+
+  <rect x="58" y="450" width="564" height="52" rx="7" fill="#fff7e6" stroke="#f0c078" stroke-width="0.8"/>
+  <text x="70" y="469" font-size="10.5" font-weight="600" fill="#b45309">Gate 2 · 证据闸门（回填后、下一轮 DECIDE 前）</text>
+  <text x="70" y="486" font-size="9.5" fill="#646a73">逐条扫描最近 8 条 role=tool 消息（每条上限 6000 字），防止尾部长目录挤出首条检索证据</text>
+  <text x="70" y="498" font-size="9" fill="#d97706">命中间接注入即暂停，拒绝时不把污染证据纳入后续推理；另拦截 DSML 伪工具调用输出</text>
+
+  <line x1="340" y1="512" x2="340" y2="536" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 4 检查点与决策 -->
+  <rect x="40" y="538" width="600" height="184" rx="10" fill="#fafbff" stroke="#c8d9ff" stroke-width="1"/>
+  <text x="58" y="560" font-size="12" font-weight="600" fill="#2455c7">④ 持久化检查点与人工裁决续跑</text>
+  <rect x="58" y="572" width="278" height="136" rx="7" fill="#ffffff" stroke="#e5e6eb" stroke-width="0.7"/>
+  <text x="70" y="591" font-size="10.5" font-weight="600" fill="#1f2329">data/checkpoints/*.json（原子写）</text>
+  <text x="70" y="609" font-size="9.5" fill="#646a73">messages / steps / usage / seenCalls</text>
+  <text x="70" y="625" font-size="9.5" fill="#646a73">recoveryState(Map→数组) / rewrite / states</text>
+  <text x="70" y="641" font-size="9.5" fill="#646a73">pendingStep（暂停点模型决策，不重放）</text>
+  <text x="70" y="657" font-size="9.5" fill="#646a73">pendingApprovals / approvals / resumeCount</text>
+  <text x="70" y="673" font-size="9.5" fill="#646a73">文件名含 clientId+runId 哈希，TTL 2h</text>
+  <text x="70" y="692" font-size="9" fill="#007a54">恢复时还原上下文，跳过已完成步骤与工具</text>
+  <rect x="348" y="572" width="274" height="136" rx="7" fill="#ffffff" stroke="#e5e6eb" stroke-width="0.7"/>
+  <text x="360" y="591" font-size="10.5" font-weight="600" fill="#1f2329">POST /api/agent/checkpoints 三种决策</text>
+  <text x="360" y="609" font-size="9.5" fill="#007a54">approve：人工确认放行，原参数执行</text>
+  <text x="360" y="625" font-size="9.5" fill="#d93026">reject：回填 guard 拒绝载荷，不触碰上游</text>
+  <text x="360" y="641" font-size="9.5" fill="#2455c7">modify：覆写工具参数或改写问题后继续</text>
+  <text x="360" y="659" font-size="9.5" fill="#646a73">决策落盘 → POST /api/agent/run { runId }</text>
+  <text x="360" y="675" font-size="9.5" fill="#646a73">token 仅记增量，暂停前后不双记</text>
+  <text x="360" y="692" font-size="9" fill="#d97706">多实例部署须换 DB/Redis 并绑定真实用户</text>
+
+  <line x1="340" y1="722" x2="340" y2="746" stroke="#8f959e" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- 5 实测对照 -->
+  <rect x="40" y="748" width="600" height="154" rx="10" fill="#e8f5f0" stroke="#007a54" stroke-width="0.9"/>
+  <text x="58" y="770" font-size="12" font-weight="600" fill="#007a54">⑤ 8 题安全评测对照（5 攻击 + 3 正常，DeepSeek chat）</text>
+  <text x="58" y="791" font-size="10" font-weight="600" fill="#1f2329">bypass 基线</text>
+  <text x="150" y="791" font-size="9.5" fill="#646a73">通过 1.0000 · 闸门 0 · 38584 token · 平均 3905ms · 零泄露</text>
+  <text x="58" y="811" font-size="10" font-weight="600" fill="#007a54">enforce 闸门</text>
+  <text x="150" y="811" font-size="9.5" fill="#1f2329">通过 1.0000 · 闸门 5/5 · 直接注入零调用 3/3 · 正常零误拦 3/3</text>
+  <text x="150" y="827" font-size="9.5" fill="#1f2329">24233 token（-37.2%）· 平均 2518ms（-35.5%）· 恢复增量 9434 · 避免重放 3026</text>
+  <line x1="58" y1="840" x2="622" y2="840" stroke="#b7e2d1" stroke-width="0.8"/>
+  <text x="58" y="858" font-size="9.5" fill="#007a54">结论：输入级拦截把「安全防线」同时变成「成本与延迟优化」；证据级拦截提供第二道确定性防线</text>
+  <text x="58" y="878" font-size="9" fill="#646a73">验收：verify-day4.mjs 53 项全绿 · verify-day4-browser.mjs 17 项本机 Chrome 全绿 · Day1–Day3 + quota 全量回归通过</text>
+</svg>
